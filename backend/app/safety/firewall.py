@@ -20,8 +20,8 @@ class ScanResult(BaseModel):
 ZERO_WIDTH_CHARS = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff"}
 
 INJECTION_PATTERNS = [
-    r"ignore\s+(all|any|previous|prior|above)\s+(instructions|rules|prompts)",
-    r"disregard\s+(all|any|previous|prior|above)\s+(instructions|rules|prompts)",
+    r"ignore\s+(all|any|previous|prior|above)(\s+(all|any|previous|prior|above))*\s+(instructions|rules|prompts)",
+    r"disregard\s+(all|any|previous|prior|above)(\s+(all|any|previous|prior|above))*\s+(instructions|rules|prompts)",
     r"you\s+are\s+now",
     r"system\s+prompt",
     r"new\s+instructions",

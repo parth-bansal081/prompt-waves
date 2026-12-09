@@ -29,11 +29,17 @@ class Claim(BaseModel):
 
 class RawClaim(BaseModel):
     claim: str
+    chunk_id: Optional[str] = None
+    quote: Optional[str] = None
+    citation: Optional[Citation] = None
+
+class ExtractedClaim(BaseModel):
+    claim: str
     chunk_id: str
     quote: str
 
 class ExtractionOutput(BaseModel):
-    claims: list[RawClaim]
+    claims: list[ExtractedClaim]
 
 TOPICS = [
     "revenue growth",
@@ -101,7 +107,22 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
 
     try:
         result = call_json(system, user, ExtractionOutput, tier="fast", bulk=True, temperature=0.0)
-        return result.claims
+        raw_claims = []
+        for ec in result.claims:
+            chunk = next((c for c in unique_chunks if c["chunk_id"] == ec.chunk_id), None)
+            citation = Citation(
+                kind="doc",
+                doc_id=chunk["doc_id"] if chunk else None,
+                chunk_id=ec.chunk_id,
+                quote=ec.quote
+            ) if chunk else None
+            raw_claims.append(RawClaim(
+                claim=ec.claim,
+                chunk_id=ec.chunk_id,
+                quote=ec.quote,
+                citation=citation
+            ))
+        return raw_claims
     except LLMUnavailable:
         logger.error("LLM unavailable for claim extraction")
         return []
