@@ -1,10 +1,10 @@
 {
   "/_not-found/page": "app/_not-found/page.js",
   "/blocked/page": "app/blocked/page.js",
+  "/portfolio/page": "app/portfolio/page.js",
   "/company/[ticker]/page": "app/company/[ticker]/page.js",
   "/live/page": "app/live/page.js",
-  "/metrics/page": "app/metrics/page.js",
   "/disclosures/page": "app/disclosures/page.js",
   "/page": "app/page.js",
-  "/portfolio/page": "app/portfolio/page.js"
+  "/metrics/page": "app/metrics/page.js"
 }

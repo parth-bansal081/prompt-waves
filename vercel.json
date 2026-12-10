@@ -5,6 +5,6 @@
   "framework": "nextjs",
   "regions": ["sin1"],
   "env": {
-    "NEXT_PUBLIC_API_URL": "https://promptwaves-backend.onrender.com"
+    "NEXT_PUBLIC_API_URL": "https://prompt-waves.onrender.com"
   }
 }

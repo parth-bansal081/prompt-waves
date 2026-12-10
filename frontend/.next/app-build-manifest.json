@@ -21,7 +21,14 @@
       "static/chunks/fd9d1056-211f0c774853bd6b.js",
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
-      "static/chunks/app/blocked/page-4ff85cae43a18872.js"
+      "static/chunks/app/blocked/page-adbf3e3a5ab4be19.js"
+    ],
+    "/portfolio/page": [
+      "static/chunks/webpack-5e40397c9eb56dba.js",
+      "static/chunks/fd9d1056-211f0c774853bd6b.js",
+      "static/chunks/23-481e9fb48e7ea75e.js",
+      "static/chunks/main-app-d575e75566621317.js",
+      "static/chunks/app/portfolio/page-3f0a7f010f4abf6c.js"
     ],
     "/company/[ticker]/page": [
       "static/chunks/webpack-5e40397c9eb56dba.js",
@@ -29,28 +36,21 @@
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
       "static/chunks/48-71b37f2f3720de68.js",
-      "static/chunks/app/company/[ticker]/page-f45f770b7ffa0baa.js"
+      "static/chunks/app/company/[ticker]/page-ef32508d3883c127.js"
     ],
     "/live/page": [
       "static/chunks/webpack-5e40397c9eb56dba.js",
       "static/chunks/fd9d1056-211f0c774853bd6b.js",
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
-      "static/chunks/app/live/page-d7a135c396337e43.js"
-    ],
-    "/metrics/page": [
-      "static/chunks/webpack-5e40397c9eb56dba.js",
-      "static/chunks/fd9d1056-211f0c774853bd6b.js",
-      "static/chunks/23-481e9fb48e7ea75e.js",
-      "static/chunks/main-app-d575e75566621317.js",
-      "static/chunks/app/metrics/page-b3855006c0d78dfc.js"
+      "static/chunks/app/live/page-35b328a1841feb05.js"
     ],
     "/disclosures/page": [
       "static/chunks/webpack-5e40397c9eb56dba.js",
       "static/chunks/fd9d1056-211f0c774853bd6b.js",
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
-      "static/chunks/app/disclosures/page-a0566c7a0daf9962.js"
+      "static/chunks/app/disclosures/page-c08eb4da59f45b3f.js"
     ],
     "/page": [
       "static/chunks/webpack-5e40397c9eb56dba.js",
@@ -58,14 +58,14 @@
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
       "static/chunks/48-71b37f2f3720de68.js",
-      "static/chunks/app/page-0fbf114f433b7e40.js"
+      "static/chunks/app/page-5b0705075dc2bd0e.js"
     ],
-    "/portfolio/page": [
+    "/metrics/page": [
       "static/chunks/webpack-5e40397c9eb56dba.js",
       "static/chunks/fd9d1056-211f0c774853bd6b.js",
       "static/chunks/23-481e9fb48e7ea75e.js",
       "static/chunks/main-app-d575e75566621317.js",
-      "static/chunks/app/portfolio/page-3237b54586b8de52.js"
+      "static/chunks/app/metrics/page-c15250bb32e50d3d.js"
     ]
   }
 }
