@@ -13,6 +13,7 @@ from app.config import settings
 
 def _get_connection() -> sqlite3.Connection:
     """Create a new connection with WAL mode and busy timeout."""
+    Path(settings.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.DB_PATH, timeout=30.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
@@ -274,6 +275,7 @@ def search_chunks_fts(query: str, company: Optional[str] = None, as_of: Optional
 
         sql = """
             SELECT c.chunk_id, c.doc_id, c.text, c.trust, c.published_at,
+                   c.start_char, c.end_char,
                    d.source_name, d.url, d.origin
             FROM chunks_fts f
             JOIN chunks c ON c.rowid = f.rowid

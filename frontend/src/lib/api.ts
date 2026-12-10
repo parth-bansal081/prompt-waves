@@ -124,12 +124,15 @@ export const api = {
     claims_rejected: number;
     items_blocked: Record<string, number>;
     injections_caught: number;
-    baseline_brier: number;
-    baseline_brier_base_rate: number;
+    baseline_brier: number | null;
+    baseline_brier_base_rate: number | null;
+    baseline_lambda: number | null;
+    baseline_test_samples: number | null;
+    baseline_test_period: string[] | null;
     llm_calls: number;
     cache_hits: number;
     providers_used: Record<string, number>;
-    avg_analyze_latency_ms: number;
+    avg_analyze_latency_ms: number | null;
   }>('/api/metrics'),
   
   disclosures: () => fetchJson<{

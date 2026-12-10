@@ -26,6 +26,13 @@ def test_effective_trust_non_official_downgrades():
     assert effective_trust("manual", "filing", "https://example.com/manual") == 3
 
 
+def test_reputable_news_trust_requires_a_matching_domain():
+    from app.safety.trust import effective_trust
+
+    assert effective_trust("live_feed", "news", "https://economictimes.com/markets/article") == 2
+    assert effective_trust("live_feed", "news", "https://fake-economictimes.com/article") == 1
+
+
 def test_trust_constants():
     """TRUST mapping matches spec."""
     from app.safety.trust import TRUST, OFFICIAL_DOMAINS

@@ -5,13 +5,47 @@ from datetime import date, timedelta
 from typing import Optional
 import yfinance as yf
 
+from app.config import DATA_DIR, settings
+
 logger = logging.getLogger(__name__)
 
 INDEX_TICKER = "^NSEI"
 
+
+def _read_local_price_history(ticker: str, end_date: str, lookback_days: int) -> pd.DataFrame:
+    ticker_file = ticker if ticker.startswith("^") or ticker.endswith(".NS") else ticker + ".NS"
+    price_path = DATA_DIR / "prices" / f"{ticker_file}.csv"
+    if not price_path.exists():
+        return pd.DataFrame()
+
+    history = pd.read_csv(price_path, parse_dates=["date"])
+    history = history.rename(columns={"close": "Close", "volume": "Volume"})
+    if not {"Close", "Volume"}.issubset(history.columns):
+        raise ValueError(f"Price file is missing Close/Volume columns: {price_path}")
+
+    history = history.set_index("date").sort_index()
+    history = history[["Close", "Volume"]].apply(pd.to_numeric, errors="coerce").dropna()
+    end = pd.Timestamp(date.fromisoformat(end_date))
+    start = end - pd.Timedelta(days=lookback_days * 2)
+    return history.loc[(history.index >= start) & (history.index <= end)]
+
+
 def _get_price_history(ticker: str, end_date: str, lookback_days: int = 300) -> pd.DataFrame:
+    mode = settings.PRICE_DATA_MODE.lower()
+    if mode not in {"auto", "local", "live"}:
+        raise ValueError("PRICE_DATA_MODE must be 'auto', 'local', or 'live'")
+
+    if mode != "live":
+        try:
+            local_history = _read_local_price_history(ticker, end_date, lookback_days)
+        except (OSError, ValueError, KeyError) as e:
+            logger.warning(f"Failed to read local price history for {ticker}: {e}")
+            local_history = pd.DataFrame()
+        if not local_history.empty or mode == "local":
+            return local_history
+
     try:
-        ticker_yf = ticker if ticker.endswith(".NS") else ticker + ".NS"
+        ticker_yf = ticker if ticker.startswith("^") or ticker.endswith(".NS") else ticker + ".NS"
         end = date.fromisoformat(end_date)
         start = end - timedelta(days=lookback_days * 2)
         hist = yf.Ticker(ticker_yf).history(start=start.isoformat(), end=end.isoformat(), interval="1d", auto_adjust=False)
@@ -105,7 +139,7 @@ def compute_features(ticker: str, as_of: str) -> dict:
     }
 
 def build_panel(tickers: list[str], as_of: str, step_days: int = 5) -> pd.DataFrame:
-    end = date.fromisoformat(as_of)
+    end = pd.Timestamp(date.fromisoformat(as_of))
     rows = []
     
     for ticker in tickers:

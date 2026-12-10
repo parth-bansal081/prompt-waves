@@ -1,3 +1,5 @@
+import logging
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass
@@ -6,6 +8,8 @@ from pydantic import BaseModel
 from app.db import get_doc, get_chunk, search_chunks_fts
 from app.llm import call_json, LLMUnavailable
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -326,16 +330,30 @@ def verify_calc_claim(claim: 'Claim') -> bool:
     Pass if within 1e-6 relative tolerance.
     """
     citation = claim.citation
-    table = citation.get("table", "")
     formula = citation.get("formula", "")
     expected_value = citation.get("value")
-    
-    if expected_value is None:
+    as_of = citation.get("date_to")
+    feature_by_formula = {
+        "ret_20d_vs_nifty": "rel_20d",
+        "ret_60d_vs_nifty": "rel_60d",
+        "vol_20d": "vol_20d",
+        "dist_52w_high": "dist_52w_high",
+        "volume_z_20d": "volume_z_20d",
+    }
+    feature = feature_by_formula.get(formula)
+    if expected_value is None or as_of is None or feature is None:
         return False
-    
-    # This would fetch price data and recompute
-    # For now, return True (actual implementation needs price data access)
-    return True
+
+    try:
+        from app.forecast.features import compute_features
+
+        actual_value = compute_features(claim.company, as_of).get(feature)
+        if actual_value is None:
+            return False
+        return math.isclose(float(actual_value), float(expected_value), rel_tol=1e-6, abs_tol=1e-10)
+    except (TypeError, ValueError, OSError):
+        logger.warning("Unable to recompute calc claim %s", claim.claim_id, exc_info=True)
+        return False
 
 
 def get_price_data(ticker: str) -> Optional[Any]:

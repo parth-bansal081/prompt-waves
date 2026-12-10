@@ -16,7 +16,7 @@ from app.agents.extract import extract_and_verify
 from app.agents.debate import run_bull, run_bear, run_risk
 from app.agents.judge import run_judge
 from app.safety.verifier import verify_claims
-from app.safety.claims import RawClaim, compute_calc_claims
+from app.safety.claims import compute_calc_claims
 from app.safety.verifier import Claim
 
 import numpy as np
@@ -62,7 +62,19 @@ def analyze(company: str, as_of: Optional[str] = None, *, force: bool = False) -
     
     t0 = time.time()
     features = compute_features(company, as_of)
-    calc_claims = compute_calc_claims(company, as_of)
+    raw_calc_claims = compute_calc_claims(company, as_of)
+    calc_claims = [
+        Claim(
+            claim_id=f"cl_{company}_calc_{index}",
+            company=company,
+            text=claim.claim,
+            citation=claim.citation.model_dump(exclude_none=True),
+            trust=3,
+            status="passed",
+        )
+        for index, claim in enumerate(raw_calc_claims)
+        if claim.citation is not None
+    ]
     trace["timings"]["features"] = time.time() - t0
     trace["counts"]["calc_claims"] = len(calc_claims)
     

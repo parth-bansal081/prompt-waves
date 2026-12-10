@@ -497,6 +497,10 @@ def ingest_local_dataset(run_concurrent_test: bool = False):
     finally:
         conn.close()
 
+    stats["total_documents"] = int(total)
+    stats["total_chunks"] = int(total_chunks)
+    return stats
+
 
 def main():
     parser = argparse.ArgumentParser()

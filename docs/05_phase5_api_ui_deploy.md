@@ -22,7 +22,7 @@ FastAPI, CORS from `ALLOWED_ORIGINS`, JSON everywhere, pydantic response models.
 | `GET /disclosures` | the constants: limits, disclaimer, data sources, models used, AI assistants used |
 
 Long runs: `POST /feed` and `POST /analyze` run synchronously with a 90 s server timeout; return partial `steps` as they finish if easy (SSE optional). Never return raw exceptions; return `{error, hint}`.
-Startup: load DB, warm caches, **do not** call external data providers at request time unless explicitly refreshing (`POST /refresh` optional, rate-limited). The deployed demo reads from `snapshot.db`.
+Startup: load DB and warm caches. The image build seeds the bundled snapshot without external provider calls. `POST /refresh` reruns LLM-backed analysis over the ingested corpus; it does not fetch upstream data. Run ingestion explicitly before precomputing when live source data is required.
 
 ## Task 5.2 — Frontend (Next.js app router, Tailwind, Recharts)
 Style: clean, light, readable on a laptop projector; large type for probabilities; no clutter. A persistent top banner: *"Paper trading only · Education, not advice"*. A **Disclosures** footer link.
@@ -39,10 +39,10 @@ Frontend never calls market-data providers or LLMs; it only calls the API. `NEXT
 Accessibility basics: contrast, labels, keyboard-focusable chips.
 
 ## Task 5.3 — Deployment
-- **Backend:** Render or Railway web service from the repo's `/backend` (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Commit `data/snapshot.db` (keep < 50 MB; prices as compact parquet) so the deployed instance has data at boot. Env vars set in the host dashboard, never in the repo. Free tiers sleep when idle: set up an **uptime ping to `/health` every 5 minutes**, and hit it before demos.
+- **Backend:** Render or Railway web service from the repository root using `backend/Dockerfile`. The image build copies only the canonical snapshot folders, ingests their documents, and trains the baseline with the bundled price CSVs; it does not call an LLM during the build. Do not commit generated SQLite/model artifacts. Set env vars in the host dashboard, never in the repo. Free tiers sleep when idle: set up an **uptime ping to `/health` every 5 minutes**, and hit it before demos.
 - **Frontend:** Vercel, root `/frontend`, `NEXT_PUBLIC_API_URL` = backend URL. Check CORS.
 - **LLM at runtime:** Gemini key set on the backend. Local LLM is used only on the developer's machine for `make precompute`; the deployed app must work with Gemini alone, and with *cached results only* if Gemini is rate-limited (the UI shows "served from cache").
-- SQLite on ephemeral disks: live items vanish on restart; that is acceptable (`/feed/reset` semantics).
+- SQLite in the container image provides the reproducible seed; runtime feed items and generated forecasts are ephemeral and vanish on restart (`/feed/reset` semantics). Use persistent storage only if runtime state must survive restarts.
 - Add `Dockerfile` only if the host needs it.
 
 ## Task 5.4 — README (judged under Engineering)

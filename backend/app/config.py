@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     LLM_PRIMARY: str = "gemini"
     LLM_CACHE_DIR: str = str(BASE_DIR / "data" / "cache")
     DB_PATH: str = str(BASE_DIR / "data" / "snapshot.db")
+    PRICE_DATA_MODE: str = "auto"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     GEMINI_RPM: int = 10
 

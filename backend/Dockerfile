@@ -11,10 +11,18 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend/app ./backend/app
 COPY data/companies.json ./data/companies.json
-RUN mkdir -p /app/backend/data/cache
+COPY data/prices ./data/prices
+COPY data/news ./data/news
+COPY data/financials ./data/financials
+COPY data/official_docs ./data/official_docs
+COPY data/redteam ./data/redteam
 
 ENV PYTHONPATH=/app/backend
+ENV DB_PATH=/app/backend/data/snapshot.db
+ENV PRICE_DATA_MODE=local
 ENV PORT=10000
+
+RUN mkdir -p /app/backend/data/cache && python -m app.bootstrap --seed
 
 EXPOSE 10000
 

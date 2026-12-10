@@ -2,10 +2,11 @@ from fastapi import APIRouter, HTTPException, Query, Body
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime
+from pathlib import Path
 import json
 import logging
 
-from app.config import settings, UNIVERSE_TICKERS, SECTOR_MAP, MACRO_SECTOR_SENSITIVITY
+from app.config import DATA_DIR, settings, UNIVERSE_TICKERS, SECTOR_MAP, MACRO_SECTOR_SENSITIVITY
 from app.db import (
     get_db_connection, upsert_document, upsert_chunks, make_doc_id, make_chunk_id,
     get_forecast, upsert_forecast, search_chunks_fts
@@ -91,12 +92,15 @@ class MetricsResponse(BaseModel):
     claims_rejected: int
     items_blocked: Dict[str, int]
     injections_caught: int
-    baseline_brier: float
-    baseline_brier_base_rate: float
+    baseline_brier: Optional[float]
+    baseline_brier_base_rate: Optional[float]
+    baseline_lambda: Optional[float]
+    baseline_test_samples: Optional[int]
+    baseline_test_period: Optional[List[str]]
     llm_calls: int
     cache_hits: int
     providers_used: Dict[str, int]
-    avg_analyze_latency_ms: float
+    avg_analyze_latency_ms: Optional[float]
 
 
 class DisclosuresResponse(BaseModel):
@@ -150,18 +154,33 @@ async def list_companies():
         
         companies = []
         from app.ingest.entities import load_companies
-        company_info = {c["ticker"]: c for c in load_companies()}
+        company_info = {
+            c["ticker"].replace(".NS", "").replace(".BO", ""): c
+            for c in load_companies()
+        }
+        from app.forecast.baseline import load_baseline, predict_baseline
+        baseline_available = load_baseline()[0] is not None
         
         for ticker in UNIVERSE_TICKERS:
             fc = forecast_map.get(ticker, {})
-            info = company_info.get(ticker, {"name": ticker, "sector": "Unknown"})
+            ticker_clean = ticker.replace(".NS", "").replace(".BO", "")
+            info = company_info.get(ticker_clean, {"name": ticker, "sector": "Unknown"})
+            p_final = fc.get(
+                "p_final",
+                predict_baseline(ticker, as_of) if baseline_available else 0.5,
+            )
+            direction = fc.get("direction")
+            if direction is None:
+                direction = "likely_outperform" if p_final >= 0.55 else (
+                    "likely_underperform" if p_final <= 0.45 else "no_edge"
+                )
             companies.append(CompanySummary(
                 ticker=ticker,
                 name=info.get("name", ticker),
                 sector=info.get("sector", "Unknown"),
-                p_final=fc.get("p_final", 0.5),
-                direction=fc.get("direction", "no_edge"),
-                status=fc.get("status", "insufficient_evidence"),
+                p_final=p_final,
+                direction=direction,
+                status=fc.get("status", "baseline_only" if baseline_available else "insufficient_evidence"),
                 confidence_label=fc.get("confidence_label", "low"),
                 evidence_count=len(fc.get("claim_ids", [])),
             ))
@@ -184,26 +203,44 @@ async def get_company(ticker: str):
             (ticker, as_of)
         ).fetchone()
         
-        if not row:
-            raise HTTPException(status_code=404, detail="No forecast available")
-        
-        fc = json.loads(row["json"])
+        from app.ingest.entities import load_companies
+        company_info = {
+            c["ticker"].replace(".NS", "").replace(".BO", ""): c
+            for c in load_companies()
+        }
+        ticker_clean = ticker.replace(".NS", "").replace(".BO", "")
+        info = company_info.get(ticker_clean, {"sector": "Unknown"})
+        from app.forecast.baseline import get_baseline_metrics, load_baseline, predict_baseline
+        baseline_model, _, _ = load_baseline()
+
+        if row:
+            fc = json.loads(row["json"])
+        else:
+            p_baseline = predict_baseline(ticker, as_of)
+            direction = "likely_outperform" if p_baseline >= 0.55 else (
+                "likely_underperform" if p_baseline <= 0.45 else "no_edge"
+            )
+            fc = {
+                "company": ticker,
+                "as_of": as_of,
+                "horizon_days": 20,
+                "target": "beat_nifty50",
+                "p_baseline": p_baseline,
+                "nudge": 0.0,
+                "p_final": p_baseline,
+                "direction": direction,
+                "thesis": "Showing the historical baseline only; no evidence-backed analysis has been run.",
+                "claim_ids": [],
+                "risks": [],
+                "status": "baseline_only" if baseline_model is not None else "insufficient_evidence",
+                "confidence_label": "low",
+            }
+        fc.setdefault("sector", info.get("sector", "Unknown"))
         
         # Get price history
         price_path = PRICES_DIR / f"{ticker}.parquet"
-        nifty_path = PRICES_DIR / f"^NSEI.parquet"
-        price_series = []
-        nifty_series = []
-        
-        if price_path.exists():
-            df = pd.read_parquet(price_path)
-            df = df.tail(252)
-            price_series = [{"date": str(d), "close": float(c)} for d, c in zip(df["date"], df["close"])]
-        
-        if nifty_path.exists():
-            df = pd.read_parquet(nifty_path)
-            df = df.tail(252)
-            nifty_series = [{"date": str(d), "close": float(c)} for d, c in zip(df["date"], df["close"])]
+        price_series = _load_price_series(ticker, price_path)
+        nifty_series = _load_price_series("^NSEI", PRICES_DIR / "^NSEI.parquet")
         
         # Get rejected claim count
         rejected = conn.execute(
@@ -211,21 +248,31 @@ async def get_company(ticker: str):
             (ticker, ticker)
         ).fetchone()[0]
         
-        # Get baseline metrics
-        baseline_metrics = {}
-        from app.forecast.baseline import get_baseline_metrics
-        baseline_metrics = get_baseline_metrics() or {}
-        
         return {
             "forecast": fc,
             "price_series": price_series,
             "nifty_series": nifty_series,
             "rejected_claims": rejected,
-            "baseline_metrics": baseline_metrics.get("test", {}),
+            "baseline_metrics": (get_baseline_metrics() or {}).get("test", {}),
             "disclaimer": "Paper trading only. Education, not advice. No guaranteed returns."
         }
     finally:
         conn.close()
+
+
+def _load_price_series(ticker: str, parquet_path: Path) -> list[dict[str, Any]]:
+    if parquet_path.exists():
+        df = pd.read_parquet(parquet_path)
+    else:
+        csv_path = DATA_DIR / "prices" / f"{ticker}.csv"
+        if not csv_path.exists():
+            return []
+        df = pd.read_csv(csv_path)
+
+    df = df.tail(252)
+    if "date" not in df or "close" not in df:
+        return []
+    return [{"date": str(d), "close": float(c)} for d, c in zip(df["date"], df["close"])]
 
 
 @router.post("/analyze/{ticker}")
@@ -527,6 +574,7 @@ async def get_metrics():
         from app.forecast.baseline import get_baseline_metrics
         baseline = get_baseline_metrics() or {}
         test_metrics = baseline.get("test", {})
+        test_period = baseline.get("test_date_range")
         
         stats = llm_stats()
         
@@ -536,15 +584,18 @@ async def get_metrics():
             claims_rejected=rejected,
             items_blocked=items_blocked,
             injections_caught=injections_caught,
-            baseline_brier=test_metrics.get("brier", 0.25),
-            baseline_brier_base_rate=test_metrics.get("brier_base_rate", 0.25),
+            baseline_brier=test_metrics.get("brier"),
+            baseline_brier_base_rate=test_metrics.get("brier_base_rate"),
+            baseline_lambda=baseline.get("lambda"),
+            baseline_test_samples=baseline.get("n_test"),
+            baseline_test_period=test_period if isinstance(test_period, list) else None,
             llm_calls=stats.get("gemini_calls", 0) + stats.get("local_calls", 0),
             cache_hits=stats.get("cache_hits", 0),
             providers_used={
                 "gemini": stats.get("gemini_calls", 0),
                 "local": stats.get("local_calls", 0),
             },
-            avg_analyze_latency_ms=0.0,  # TODO: track from trace
+            avg_analyze_latency_ms=None,
         )
     finally:
         conn.close()

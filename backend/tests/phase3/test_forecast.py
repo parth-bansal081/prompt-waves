@@ -4,18 +4,20 @@ import pandas as pd
 from unittest.mock import patch, MagicMock
 from datetime import date, timedelta
 
-from app.forecast.features import compute_features, build_panel
+from app.forecast.features import _get_price_history, compute_features, build_panel
 from app.safety.claims import compute_calc_claims
-from app.forecast.baseline import train_baseline, predict_baseline, load_baseline, _choose_lambda
+from app.forecast.baseline import train_baseline, predict_baseline, load_baseline, _choose_lambda, _evaluate, _walk_forward_split
 from app.forecast.combine import combine_forecast, _validate_thesis
 from app.forecast.backtest import run_backtest
+from app.safety.verifier import Claim as VerifierClaim, verify_calc_claim
 from app.schemas import Forecast
 from app.safety.claims import Claim as VerifiedClaim, RawClaim, Citation
 
 
 class TestFeatures:
     @patch("app.forecast.features.yf.Ticker")
-    def test_compute_features_returns_expected_keys(self, mock_ticker):
+    def test_compute_features_returns_expected_keys(self, mock_ticker, monkeypatch):
+        monkeypatch.setattr("app.forecast.features.settings.PRICE_DATA_MODE", "live")
         mock_hist = pd.DataFrame({
             "Close": [100 + i for i in range(100)],
             "Volume": [1000] * 100
@@ -37,7 +39,8 @@ class TestFeatures:
             assert key in features, f"Missing key: {key}"
     
     @patch("app.forecast.features.yf.Ticker")
-    def test_compute_calc_claims_structure(self, mock_ticker):
+    def test_compute_calc_claims_structure(self, mock_ticker, monkeypatch):
+        monkeypatch.setattr("app.forecast.features.settings.PRICE_DATA_MODE", "live")
         mock_hist = pd.DataFrame({
             "Close": [100 + i for i in range(100)],
             "Volume": [1000] * 100
@@ -59,6 +62,38 @@ class TestFeatures:
             assert claim.citation is not None
             assert claim.citation.kind == "calc"
             assert claim.citation.table == "prices:RELIANCE.NS"
+
+    def test_local_price_csv_is_used_without_network(self, tmp_path, monkeypatch):
+        prices_dir = tmp_path / "prices"
+        prices_dir.mkdir()
+        (prices_dir / "HDFCBANK.NS.csv").write_text(
+            "date,open,high,low,close,volume\n"
+            "2024-01-01,10,11,9,10,100\n"
+            "2024-01-02,11,12,10,11,110\n"
+            "2024-01-03,12,13,11,12,120\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("app.forecast.features.DATA_DIR", tmp_path)
+        monkeypatch.setattr("app.forecast.features.settings.PRICE_DATA_MODE", "local")
+
+        with patch("app.forecast.features.yf.Ticker") as mock_ticker:
+            history = _get_price_history("HDFCBANK", "2024-01-02", lookback_days=10)
+
+        mock_ticker.assert_not_called()
+        assert list(history["Close"]) == [10, 11]
+        assert list(history["Volume"]) == [100, 110]
+
+    def test_index_ticker_is_not_given_stock_suffix(self, monkeypatch):
+        monkeypatch.setattr("app.forecast.features.settings.PRICE_DATA_MODE", "live")
+        history = pd.DataFrame(
+            {"Close": [100.0], "Volume": [1000]},
+            index=pd.date_range("2024-01-01", periods=1),
+        )
+        with patch("app.forecast.features.yf.Ticker") as mock_ticker:
+            mock_ticker.return_value.history.return_value = history
+            _get_price_history("^NSEI", "2024-01-02", lookback_days=10)
+
+        mock_ticker.assert_called_once_with("^NSEI")
 
 
 class TestCombine:
@@ -151,23 +186,66 @@ class TestCombine:
 
 
 class TestBaseline:
+    def test_walk_forward_split_accounts_for_sample_stride(self):
+        dates = pd.bdate_range("2021-01-01", periods=1000)[::5].values
+        train_dates, validation_dates, test_dates = _walk_forward_split(dates, step_days=5)
+
+        assert len(train_dates) >= 50
+        assert len(validation_dates) > 0
+        assert len(test_dates) > 0
+        assert train_dates.max() < validation_dates.min()
+        assert validation_dates.max() < test_dates.min()
+
     def test_choose_lambda_zero_when_model_weak(self):
-        val_metrics = {
-            "brier": 0.25,
-            "brier_base_rate": 0.24,
-            "brier_half": 0.25,
-        }
-        lam = _choose_lambda(val_metrics)
+        lam = _choose_lambda(np.array([0.6, 0.8]), np.array([0, 0]))
         assert lam == 0
     
     def test_choose_lambda_positive_when_model_strong(self):
-        val_metrics = {
-            "brier": 0.20,
-            "brier_base_rate": 0.25,
-            "brier_half": 0.25,
-        }
-        lam = _choose_lambda(val_metrics)
-        assert lam > 0
+        lam = _choose_lambda(np.array([0.1, 0.9]), np.array([0, 1]))
+        assert lam == 0.5
+
+    def test_choose_lambda_scores_the_actual_shrunk_predictions(self):
+        probabilities = np.array([0.9, 0.9, 0.9, 0.9])
+        outcomes = np.array([1, 1, 1, 0])
+        assert _choose_lambda(probabilities, outcomes) == 0.5
+
+    def test_evaluate_uses_float_training_base_rate_and_deployed_shrinkage(self):
+        model = MagicMock()
+        model.predict_proba.return_value = np.array([[0.6, 0.4], [0.4, 0.6]])
+        scaler = MagicMock()
+        scaler.transform.return_value = np.zeros((2, 1))
+
+        metrics = _evaluate(
+            model,
+            scaler,
+            np.zeros((2, 1)),
+            np.array([0, 1]),
+            reference_base_rate=0.25,
+            shrinkage_lambda=0.5,
+        )
+
+        assert metrics["brier_base_rate"] == pytest.approx(0.3125)
+        assert metrics["brier"] == pytest.approx(0.2025)
+        assert metrics["base_rate"] == pytest.approx(0.25)
+
+    @patch("app.forecast.features.compute_features", return_value={"rel_20d": 0.1})
+    def test_calc_claim_is_recomputed_before_it_passes(self, mock_features):
+        claim = VerifierClaim(
+            claim_id="cl_test",
+            company="HDFCBANK.NS",
+            text="Relative return",
+            citation={
+                "kind": "calc",
+                "date_to": "2026-12-10",
+                "formula": "ret_20d_vs_nifty",
+                "value": 0.1,
+            },
+            trust=3,
+        )
+        assert verify_calc_claim(claim)
+        claim.citation["value"] = 0.2
+        assert not verify_calc_claim(claim)
+        assert mock_features.call_count == 2
 
 
 class TestEndToEnd:

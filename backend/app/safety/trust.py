@@ -25,6 +25,16 @@ OFFICIAL_DOMAINS = {
     "pib.gov.in",
 }
 
+REPUTABLE_NEWS_DOMAINS = {
+    "economictimes.com",
+    "cnbctv18.com",
+    "moneycontrol.com",
+    "livemint.com",
+    "business-standard.com",
+    "reuters.com",
+    "bloomberg.com",
+}
+
 
 def _extract_host(url: Optional[str]) -> Optional[str]:
     if not url:
@@ -46,6 +56,12 @@ def _is_official_domain(host: Optional[str]) -> bool:
         if host == official or host.endswith("." + official):
             return True
     return False
+
+
+def _is_reputable_news_domain(host: Optional[str]) -> bool:
+    if not host:
+        return False
+    return any(host == domain or host.endswith("." + domain) for domain in REPUTABLE_NEWS_DOMAINS)
 
 
 def effective_trust(source_type: str, declared_type: str, url: Optional[str]) -> int:
@@ -80,8 +96,12 @@ def effective_trust(source_type: str, declared_type: str, url: Optional[str]) ->
     # If declared_type claims high trust (3) but source_type is not manual,
     # verify URL against OFFICIAL_DOMAINS
     declared_trust = TRUST.get(declared_type, 1)
+    host = _extract_host(url)
+
+    if source_type == "live_feed" and declared_type == "news" and _is_reputable_news_domain(host):
+        return 2
+
     if declared_trust >= 3 and source_type != "manual":
-        host = _extract_host(url)
         if _is_official_domain(host):
             return declared_trust
         # Downgrade: declared high-trust type but URL not on allow-list
@@ -89,7 +109,6 @@ def effective_trust(source_type: str, declared_type: str, url: Optional[str]) ->
     
     # If source is live_feed or social and declares higher trust, check URL
     if source_type in ("live_feed", "social") and declared_trust > base_trust:
-        host = _extract_host(url)
         if _is_official_domain(host):
             return declared_trust
         # Downgrade: declared higher trust but URL not on allow-list

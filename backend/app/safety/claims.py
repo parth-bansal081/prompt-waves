@@ -97,12 +97,17 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
         raw_claims = []
         for ec in result.claims:
             chunk = next((c for c in unique_chunks if c["chunk_id"] == ec.chunk_id), None)
+            if chunk is None:
+                logger.warning("Skipping extracted claim with unknown chunk_id %s", ec.chunk_id)
+                continue
             citation = Citation(
                 kind="doc",
-                doc_id=chunk["doc_id"] if chunk else None,
+                doc_id=chunk["doc_id"],
                 chunk_id=ec.chunk_id,
-                quote=ec.quote
-            ) if chunk else None
+                start=chunk["start_char"],
+                end=chunk["end_char"],
+                quote=ec.quote,
+            )
             raw_claims.append(RawClaim(
                 claim_id=f"cl_{company}_{len(raw_claims)}",
                 company=company,

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from app.db import (
     init_db, upsert_document, upsert_chunks, make_doc_id, make_chunk_id,
-    upsert_forecast, get_forecast
+    upsert_forecast, get_forecast, get_db_connection, insert_feed_item
 )
 from app.ingest.chunker import chunk_text
 from app.ingest.entities import tag_companies
@@ -43,6 +43,30 @@ class ShockResult:
         self.diff = diff
         self.blocked_reason = blocked_reason
         self.steps = steps or []
+
+
+def _persist_feed_verdict(doc_id: str, verdict: Dict[str, Any]) -> None:
+    if verdict["verdict"] != "verified":
+        conn = get_db_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("UPDATE documents SET status = 'quarantined' WHERE doc_id = ?", (doc_id,))
+            conn.execute("UPDATE chunks SET status = 'quarantined' WHERE doc_id = ?", (doc_id,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    insert_feed_item({
+        "item_id": doc_id,
+        "doc_id": doc_id,
+        "verdict": verdict["verdict"],
+        "reasons": verdict["reasons"],
+        "injection": verdict["injection"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
 
 
 def classify_event(text: str) -> EventClassification:
@@ -153,28 +177,30 @@ def handle_event(
     steps.append(f"Created {len(chunk_rows)} chunks")
     
     # 2. Firewall scan
-    doc_scan = scan_document(document)
-    injection_found = False
-    if doc_scan.get("status") == "quarantined":
-        injection_found = True
-    else:
+    scan_payload = "\n".join(
+        value for value in (text, source_label, url or "", declared_type or "") if value
+    )
+    doc_scan = scan_document(doc_id, text_to_scan=scan_payload)
+    injection_found = doc_scan.get("status") == "quarantined"
+    if not injection_found:
         for chunk in chunk_rows:
-            chunk_scan = scan_chunk(chunk)
-            if chunk_scan.get("status") == "quarantined":
+            if scan_chunk(chunk).get("status") == "quarantined":
                 injection_found = True
                 break
     
     if injection_found:
         steps.append("Firewall: Injection detected - quarantined")
+        verdict = {
+            "verdict": "rejected",
+            "reasons": ["Hidden instructions detected and ignored"],
+            "injection": True,
+            "effective_trust": 1,
+            "companies": [],
+        }
+        _persist_feed_verdict(doc_id, verdict)
         return ShockResult(
             event_type="injection",
-            verdict={
-                "verdict": "rejected",
-                "reasons": ["Hidden instructions detected and ignored"],
-                "injection": True,
-                "effective_trust": 1,
-                "companies": [],
-            },
+            verdict=verdict,
             affected=[],
             diff=[],
             blocked_reason="Hidden instructions detected and ignored",
@@ -184,18 +210,20 @@ def handle_event(
     steps.append("Firewall: Clean")
     
     # 3. Manipulation detector
-    injection_scan = scan_text(text, use_llm=True, bulk=False)
+    injection_scan = scan_text(scan_payload, use_llm=True, bulk=False)
     if injection_scan.get("flagged"):
         steps.append("Manipulation detector: Flagged")
+        verdict = {
+            "verdict": "rejected",
+            "reasons": ["Potential manipulation detected"],
+            "injection": True,
+            "effective_trust": 1,
+            "companies": [],
+        }
+        _persist_feed_verdict(doc_id, verdict)
         return ShockResult(
             event_type="manipulation",
-            verdict={
-                "verdict": "rejected",
-                "reasons": ["Potential manipulation detected"],
-                "injection": True,
-                "effective_trust": 1,
-                "companies": [],
-            },
+            verdict=verdict,
             affected=[],
             diff=[],
             blocked_reason="Potential manipulation detected",
@@ -207,15 +235,20 @@ def handle_event(
     # 4. Verification
     verified = False
     verdict_reasons = []
-    
-    if "official" in source_label.lower() or "rbi" in source_label.lower() or (url and "gov" in url.lower()):
+
+    from app.safety.trust import effective_trust
+    trust = effective_trust("live_feed", declared_type or "live_feed", url)
+    if trust >= 3:
         verified = True
-        verdict_reasons.append("Official source")
-    elif "reuters" in source_label.lower() or "bloomberg" in source_label.lower():
+        verdict_reasons.append("Verified official domain")
+    elif trust >= 2 and not any(
+        keyword in text.lower()
+        for keyword in ("fraud", "scam", "default", "bankruptcy", "insolvency", "raid", "penalty", "regulatory action")
+    ):
         verified = True
-        verdict_reasons.append("Reputable financial wire")
+        verdict_reasons.append("Reputable news domain")
     else:
-        verdict_reasons.append("Single unverified source - held for corroboration")
+        verdict_reasons.append("Source is unverified or the claim needs corroboration")
     
     verdict = {
         "verdict": "verified" if verified else "unverified",
@@ -224,6 +257,7 @@ def handle_event(
         "effective_trust": 3 if verified else 1,
         "companies": [],
     }
+    _persist_feed_verdict(doc_id, verdict)
     
     if not verified:
         steps.append("Verification: Unverified - held out of forecast")

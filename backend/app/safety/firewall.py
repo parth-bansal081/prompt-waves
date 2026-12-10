@@ -211,7 +211,11 @@ def wrap_evidence(chunks: List[Dict[str, Any]]) -> str:
     return "\n".join(parts)
 
 
-def scan_document(doc_id: str, conn: Optional[sqlite3.Connection] = None) -> None:
+def scan_document(
+    doc_id: str,
+    conn: Optional[sqlite3.Connection] = None,
+    text_to_scan: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Document-level scan: run Layer 1 on whole document (injection can straddle chunks).
     If hit, quarantine all chunks of that document overlapping the match,
@@ -219,17 +223,17 @@ def scan_document(doc_id: str, conn: Optional[sqlite3.Connection] = None) -> Non
     """
     doc = get_doc(doc_id)
     if not doc:
-        return
+        return {"status": "missing", "regex_hits": []}
     
-    full_text = doc.get("full_text", "")
+    full_text = text_to_scan if text_to_scan is not None else doc.get("full_text", "")
     if not full_text:
-        return
+        return {"status": "clean", "regex_hits": []}
     
     # Run regex scan on full document
     doc_hits = regex_scan(full_text)
     
     if not doc_hits:
-        return
+        return {"status": "clean", "regex_hits": []}
     
     # Document flagged - quarantine all chunks
     from app.db import get_db_connection, insert_quarantine
@@ -268,6 +272,7 @@ def scan_document(doc_id: str, conn: Optional[sqlite3.Connection] = None) -> Non
     finally:
         if close_conn:
             conn.close()
+    return {"status": "quarantined", "regex_hits": doc_hits}
 
 
 def scan_chunk(chunk: Dict[str, Any]) -> Dict[str, Any]:

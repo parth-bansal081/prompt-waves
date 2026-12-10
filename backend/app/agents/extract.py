@@ -29,18 +29,14 @@ def extract_and_verify(company: str, as_of: Optional[str] = None, run_id: Option
     # Convert to Claim objects
     claim_objects = []
     for i, rc in enumerate(raw_claims):
+        if rc.citation is None:
+            continue
+        citation = rc.citation.model_dump(exclude_none=True)
         claim_objects.append(Claim(
             claim_id=f"cl_{company}_{i}",
             company=company,
             text=rc.claim,
-            citation={
-                "kind": "doc",
-                "doc_id": rc.chunk_id.split("#")[0],
-                "chunk_id": rc.chunk_id,
-                "start": 0,
-                "end": len(rc.quote),
-                "quote": rc.quote,
-            },
+            citation=citation,
             trust=2,  # Default trust for extracted claims
             status="passed",
         ))

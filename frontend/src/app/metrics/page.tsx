@@ -11,12 +11,15 @@ interface MetricsData {
   claims_rejected: number;
   items_blocked: Record<string, number>;
   injections_caught: number;
-  baseline_brier: number;
-  baseline_brier_base_rate: number;
+  baseline_brier: number | null;
+  baseline_brier_base_rate: number | null;
+  baseline_lambda: number | null;
+  baseline_test_samples: number | null;
+  baseline_test_period: string[] | null;
   llm_calls: number;
   cache_hits: number;
   providers_used: Record<string, number>;
-  avg_analyze_latency_ms: number;
+  avg_analyze_latency_ms: number | null;
 }
 
 export default function MetricsPage() {
@@ -64,10 +67,14 @@ export default function MetricsPage() {
   const totalLLMCalls = metrics.llm_calls || 0;
   const cacheHitRate = totalLLMCalls > 0 ? metrics.cache_hits / totalLLMCalls : 0;
 
-  const baseRate = metrics.baseline_brier_base_rate || 0.25;
-  const modelRate = metrics.baseline_brier || 0.25;
-  const progressValue = Math.max(0, (baseRate - modelRate) / baseRate * 100);
+  const hasBaselineScores = metrics.baseline_brier !== null && metrics.baseline_brier_base_rate !== null;
+  const baseRate = metrics.baseline_brier_base_rate ?? 0;
+  const modelRate = metrics.baseline_brier ?? 0;
+  const progressValue = hasBaselineScores && baseRate > 0
+    ? Math.max(0, (baseRate - modelRate) / baseRate * 100)
+    : 0;
   const progressWidth = `${progressValue}%`;
+  const beatsBaseRate = hasBaselineScores && modelRate < baseRate;
 
   return (
     <div className="space-y-6">
@@ -195,24 +202,30 @@ export default function MetricsPage() {
         </div>
 
         <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Baseline Model Performance</h2>
+          <h2 className="text-lg font-semibold text-gray-900 mb-1">Baseline Model Performance</h2>
+          <p className="text-sm text-gray-500 mb-4">
+            Historical holdout scores, not a measure of future accuracy.
+            {metrics.baseline_test_period?.length === 2
+              ? ` Test period: ${metrics.baseline_test_period[0]} to ${metrics.baseline_test_period[1]}.`
+              : ""}
+          </p>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Brier Score (Model)</p>
-                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier?.toFixed(4) || "N/A"}</p>
+                <p className="text-2xl font-bold text-gray-900">{hasBaselineScores ? modelRate.toFixed(4) : "N/A"}</p>
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Brier Score (Base Rate)</p>
-                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier_base_rate?.toFixed(4) || "N/A"}</p>
+                <p className="text-2xl font-bold text-gray-900">{hasBaselineScores ? baseRate.toFixed(4) : "N/A"}</p>
               </div>
             </div>
             
             <div className="p-3 bg-gray-50 rounded-lg">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-gray-500">Model vs Base Rate</span>
-                <span className="font-medium" style={{ color: (metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? "#16a34a" : "#dc2626" }}>
-                  {(metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? "Better than base rate" : "No edge over base rate"}
+                <span className="font-medium" style={{ color: hasBaselineScores ? (beatsBaseRate ? "#16a34a" : "#dc2626") : "#64748b" }}>
+                  {hasBaselineScores ? (beatsBaseRate ? "Better than base rate" : "No edge over base rate") : "Awaiting trained baseline"}
                 </span>
               </div>
               <div className="h-2 bg-gray-200 rounded overflow-hidden">
@@ -226,14 +239,16 @@ export default function MetricsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Lambda (Shrinkage)</p>
-                <p className="text-xl font-bold text-gray-900">{metrics.baseline_brier_base_rate && metrics.baseline_brier ? 
-                  (1 - (metrics.baseline_brier / metrics.baseline_brier_base_rate)).toFixed(2) : "N/A"}</p>
+                <p className="text-xl font-bold text-gray-900">{metrics.baseline_lambda?.toFixed(2) ?? "N/A"}</p>
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Reliability Bins</p>
-                <p className="text-xl font-bold text-gray-900">5</p>
+                <p className="text-xl font-bold text-gray-900">{hasBaselineScores ? "5" : "N/A"}</p>
               </div>
             </div>
+            <p className="text-xs text-gray-500">
+              Holdout samples: {metrics.baseline_test_samples ?? "N/A"}
+            </p>
           </div>
         </div>
       </div>
@@ -310,7 +325,9 @@ export default function MetricsPage() {
                 </div>
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                {metrics.avg_analyze_latency_ms > 0 ? `${(metrics.avg_analyze_latency_ms / 1000).toFixed(1)}s` : "< 60s (target)"}
+                {metrics.avg_analyze_latency_ms !== null
+                  ? `${(metrics.avg_analyze_latency_ms / 1000).toFixed(1)}s`
+                  : "Not measured"}
               </p>
             </div>
 

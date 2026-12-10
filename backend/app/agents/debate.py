@@ -27,7 +27,12 @@ SYSTEM_PREAMBLE = (
 
 def _build_prompt(role: str, company: str, as_of: str, p_baseline: float,
                   claims: list[Claim], calc_claims: list[RawClaim]) -> str:
-    all_claims = claims + [c for c in calc_claims if c.citation and c.citation.kind == "calc"]
+    all_claims = claims + [
+        c for c in calc_claims
+        if c.citation and (
+            c.citation.get("kind") if isinstance(c.citation, dict) else c.citation.kind
+        ) == "calc"
+    ]
     
     claim_lines = []
     for c in all_claims:

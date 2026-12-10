@@ -31,13 +31,23 @@ def _prepare_data(panel: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     y = df["y"].values
     return X, y
 
-def _walk_forward_split(dates: np.ndarray, test_months: int = 6, val_months: int = 6, purge_days: int = 20) -> tuple:
+def _walk_forward_split(
+    dates: np.ndarray,
+    test_months: int = 6,
+    val_months: int = 6,
+    purge_days: int = 20,
+    step_days: int = 1,
+) -> tuple:
     unique_dates = np.sort(np.unique(dates))
     n = len(unique_dates)
-    
-    test_start_idx = n - int(test_months * 21)
-    val_start_idx = test_start_idx - int(val_months * 21)
-    train_end_idx = val_start_idx - purge_days
+    step_days = max(1, step_days)
+
+    test_points = int(np.ceil(test_months * 21 / step_days))
+    val_points = int(np.ceil(val_months * 21 / step_days))
+    purge_points = int(np.ceil(purge_days / step_days))
+    test_start_idx = n - test_points
+    val_start_idx = test_start_idx - val_points
+    train_end_idx = val_start_idx - purge_points
     
     if train_end_idx < 50:
         raise ValueError("Not enough data for walk-forward split")
@@ -57,14 +67,22 @@ def _train_model(X_train: np.ndarray, y_train: np.ndarray) -> tuple[LogisticRegr
     
     return model, scaler
 
-def _evaluate(model: LogisticRegression, scaler: StandardScaler, X: np.ndarray, y: np.ndarray) -> dict:
+def _evaluate(
+    model: LogisticRegression,
+    scaler: StandardScaler,
+    X: np.ndarray,
+    y: np.ndarray,
+    reference_base_rate: Optional[float] = None,
+    shrinkage_lambda: float = 1.0,
+) -> dict:
     X_scaled = scaler.transform(X)
     p = model.predict_proba(X_scaled)[:, 1]
-    
+    p = np.clip(0.5 + shrinkage_lambda * (p - 0.5), 0.30, 0.70)
+
     brier = brier_score_loss(y, p)
-    base_rate = y.mean()
-    brier_base = brier_score_loss(y, np.full_like(y, base_rate))
-    brier_half = brier_score_loss(y, np.full_like(y, 0.5))
+    base_rate = float(y.mean()) if reference_base_rate is None else float(reference_base_rate)
+    brier_base = brier_score_loss(y, np.full(y.shape, base_rate, dtype=float))
+    brier_half = brier_score_loss(y, np.full(y.shape, 0.5, dtype=float))
     auc = roc_auc_score(y, p) if len(np.unique(y)) > 1 else 0.5
     
     bins = np.linspace(0, 1, 6)
@@ -96,14 +114,20 @@ def _evaluate(model: LogisticRegression, scaler: StandardScaler, X: np.ndarray, 
         "reliability": reliability,
     }
 
-def _choose_lambda(val_metrics: dict) -> float:
+def _choose_lambda(probabilities: np.ndarray, outcomes: np.ndarray) -> float:
+    probabilities = np.asarray(probabilities, dtype=float)
+    outcomes = np.asarray(outcomes, dtype=int)
+    if probabilities.ndim != 1 or outcomes.ndim != 1 or len(probabilities) != len(outcomes):
+        raise ValueError("Validation probabilities and outcomes must be matching one-dimensional arrays")
+    if len(outcomes) == 0:
+        raise ValueError("Cannot choose shrinkage with an empty validation set")
+
     lambdas = [0, 0.25, 0.5, 0.75, 1.0]
     best_lambda = 0
-    best_brier = val_metrics["brier_base_rate"]
-    
-    model_brier = val_metrics["brier"]
+    best_brier = float("inf")
     for lam in lambdas:
-        shrunk_brier = model_brier * lam + val_metrics["brier_base_rate"] * (1 - lam)
+        shrunk_probabilities = np.clip(0.5 + lam * (probabilities - 0.5), 0.30, 0.70)
+        shrunk_brier = brier_score_loss(outcomes, shrunk_probabilities)
         if shrunk_brier < best_brier:
             best_brier = shrunk_brier
             best_lambda = lam
@@ -114,7 +138,7 @@ def train_baseline(as_of: Optional[str] = None) -> dict:
     if as_of is None:
         as_of = date.today().isoformat()
     
-    tickers = UNIVERSE_TICKERS + TRAINING_UNIVERSE_TICKERS
+    tickers = list(dict.fromkeys(UNIVERSE_TICKERS + TRAINING_UNIVERSE_TICKERS))
     logger.info(f"Building panel for {len(tickers)} tickers...")
     panel = build_panel(tickers, as_of, step_days=5)
     
@@ -124,7 +148,7 @@ def train_baseline(as_of: Optional[str] = None) -> dict:
     panel["date"] = pd.to_datetime(panel["date"])
     dates = panel["date"].values
     
-    train_dates, val_dates, test_dates = _walk_forward_split(dates)
+    train_dates, val_dates, test_dates = _walk_forward_split(dates, step_days=5)
     
     train_mask = panel["date"].isin(train_dates)
     val_mask = panel["date"].isin(val_dates)
@@ -138,14 +162,20 @@ def train_baseline(as_of: Optional[str] = None) -> dict:
     
     if len(X_train) < 100:
         raise ValueError("Insufficient training data")
+    if len(X_val) == 0 or len(X_test) == 0:
+        raise ValueError("Insufficient validation or test data")
     
     model, scaler = _train_model(X_train, y_train)
     
-    train_metrics = _evaluate(model, scaler, X_train, y_train)
-    val_metrics = _evaluate(model, scaler, X_val, y_val)
-    test_metrics = _evaluate(model, scaler, X_test, y_test)
-    
-    lambda_shrink = _choose_lambda(val_metrics)
+    if len(np.unique(y_train)) < 2:
+        raise ValueError("Training data must include both outcome classes")
+
+    train_base_rate = float(y_train.mean())
+    val_probabilities = model.predict_proba(scaler.transform(X_val))[:, 1]
+    lambda_shrink = _choose_lambda(val_probabilities, y_val)
+    train_metrics = _evaluate(model, scaler, X_train, y_train, train_base_rate, lambda_shrink)
+    val_metrics = _evaluate(model, scaler, X_val, y_val, train_base_rate, lambda_shrink)
+    test_metrics = _evaluate(model, scaler, X_test, y_test, train_base_rate, lambda_shrink)
     
     metrics = {
         "train": train_metrics,

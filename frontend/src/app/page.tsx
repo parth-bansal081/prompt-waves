@@ -75,7 +75,7 @@ export default function Dashboard() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-600">13 Nifty-50 companies · 20-day horizon vs Nifty 50</p>
+          <p className="text-gray-600">{companies.length} core Nifty-50 companies · 20-day horizon vs Nifty 50</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => api.refresh()} className="btn-primary">
@@ -130,8 +130,8 @@ export default function Dashboard() {
               <BarChart2 className="h-6 w-6 text-success-600" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Baseline Brier Score</p>
-              <p className="text-2xl font-bold text-gray-900">{metrics?.baseline_brier?.toFixed(4) || '0.2500'}</p>
+              <p className="text-sm text-gray-500">Historical Test Brier</p>
+              <p className="text-2xl font-bold text-gray-900">{metrics?.baseline_brier?.toFixed(4) ?? 'N/A'}</p>
             </div>
           </div>
         </div>
@@ -183,7 +183,7 @@ export default function Dashboard() {
                   </td>
                   <td className="text-center font-mono text-sm">{company.evidence_count}</td>
                   <td className="text-center">
-                    <span className={`badge ${company.status === 'ok' ? 'badge-success' : company.status === 'insufficient_evidence' ? 'badge-warning' : 'badge-danger'}`}>
+                    <span className={`badge ${company.status === 'ok' ? 'badge-success' : ['insufficient_evidence', 'baseline_only'].includes(company.status) ? 'badge-warning' : 'badge-danger'}`}>
                       {company.status.replace('_', ' ')}
                     </span>
                   </td>

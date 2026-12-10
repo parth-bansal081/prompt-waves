@@ -9,7 +9,7 @@ For full folder-by-folder origins, fetch methods, fetch timestamps, and provider
 * **Static Snapshot Fetch Date:** `2026-12-10`
 * This repository contains a static snapshot fetched and verified on `2026-12-10` across Yahoo Finance, financial news/RSS feeds, Screener.in, NSE India (`nse-mcp` / corporate archives), RBI, MoSPI, and authored `SYNTHETIC` red-team items.
 * **Terms Note:** Yahoo Finance market data and third-party publisher/exchange sources are included **for hackathon evaluation and research purposes only**, in accordance with each provider's terms; all outputs must cite upstream source URLs.
-* In the full application, live updates beyond this static snapshot remain supported via `POST /refresh`.
+* The Docker image seeds this snapshot during its build. `POST /refresh` reruns analysis against the ingested corpus; it does not fetch new upstream data. To fetch live data, run the explicit ingestion command (`make ingest`) before precomputing forecasts.
 
 ## Loader Contract (No Blind Recursive Globs)
 

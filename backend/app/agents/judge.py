@@ -71,7 +71,12 @@ def run_judge(company: str, as_of: str, p_baseline: float,
               bull_output, bear_output, risk_output,
               tier: str = "pro") -> JudgeOutput:
     
-    all_claims = claims + [c for c in calc_claims if c.citation and c.citation.kind == "calc"]
+    all_claims = claims + [
+        c for c in calc_claims
+        if c.citation and (
+            c.citation.get("kind") if isinstance(c.citation, dict) else c.citation.kind
+        ) == "calc"
+    ]
     claim_lines = []
     for c in all_claims:
         cid = c.claim_id if hasattr(c, 'claim_id') else f"cl_{company}_{len(claim_lines)}"
