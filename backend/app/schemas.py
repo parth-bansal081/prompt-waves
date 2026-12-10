@@ -3,13 +3,6 @@ from typing import Optional, Any
 from pydantic import BaseModel, Field
 
 
-class RawClaim(BaseModel):
-    claim: str
-    chunk_id: Optional[str] = None
-    quote: Optional[str] = None
-    citation: Optional[Citation] = None
-
-
 class Citation(BaseModel):
     kind: str
     doc_id: Optional[str] = None
@@ -22,6 +15,13 @@ class Citation(BaseModel):
     date_to: Optional[str] = None
     formula: Optional[str] = None
     value: Optional[float] = None
+
+
+class RawClaim(BaseModel):
+    claim: str
+    chunk_id: Optional[str] = None
+    quote: Optional[str] = None
+    citation: Optional[Citation] = None
 
 
 class Claim(BaseModel):
