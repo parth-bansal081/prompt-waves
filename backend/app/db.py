@@ -1,19 +1,44 @@
 import sqlite3
 import json
 import hashlib
+import time
+import random
 from pathlib import Path
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 from contextlib import contextmanager
 
 from app.config import settings
 
 
-def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(settings.DB_PATH)
+def _get_connection() -> sqlite3.Connection:
+    """Create a new connection with WAL mode and busy timeout."""
+    conn = sqlite3.connect(settings.DB_PATH, timeout=30.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA wal_autocheckpoint=1000")
     return conn
+
+
+def _execute_with_retry(conn: sqlite3.Connection, sql: str, params: tuple = (), max_retries: int = 5):
+    """Execute SQL with retry on 'database is locked' errors."""
+    for attempt in range(max_retries):
+        try:
+            return conn.execute(sql, params)
+        except sqlite3.OperationalError as e:
+            if "database is locked" in str(e) and attempt < max_retries - 1:
+                wait_time = (2 ** attempt) * 0.1 + random.uniform(0, 0.05)
+                time.sleep(wait_time)
+                continue
+            raise
+    return conn.execute(sql, params)
+
+
+def get_db_connection() -> sqlite3.Connection:
+    """Get a new database connection with WAL mode and busy timeout."""
+    return _get_connection()
 
 
 def verify_fts5():
@@ -155,7 +180,7 @@ def transaction():
 def upsert_document(doc: Dict[str, Any]) -> str:
     conn = get_db_connection()
     try:
-        conn.execute("""
+        _execute_with_retry(conn, """
             INSERT INTO documents (doc_id, company, source_type, trust, source_name, url, title,
                                    published_at, fetched_at, full_text, origin, declared_type, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -187,8 +212,9 @@ def upsert_document(doc: Dict[str, Any]) -> str:
 def upsert_chunks(chunks: List[Dict[str, Any]]):
     conn = get_db_connection()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         for chunk in chunks:
-            conn.execute("""
+            _execute_with_retry(conn, """
                 INSERT INTO chunks (chunk_id, doc_id, start_char, end_char, text, trust,
                                     published_at, company, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -207,6 +233,9 @@ def upsert_chunks(chunks: List[Dict[str, Any]]):
                 chunk.get("company"), chunk.get("status", "clean")
             ))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -230,16 +259,22 @@ def get_chunk(chunk_id: str) -> Optional[Dict[str, Any]]:
 
 
 def search_chunks_fts(query: str, company: Optional[str] = None, as_of: Optional[str] = None,
-                      k: int = 8, min_trust: int = 1) -> List[Dict[str, Any]]:
+                      k: int = 8, min_trust: int = 1, demo: bool = False) -> List[Dict[str, Any]]:
     conn = get_db_connection()
     try:
-        sanitized = " ".join(f'"{token}"' for token in query.split() if token)
+        import re as _re
+        _stop = {'the','and','for','are','was','with','that','this','from','has','have','its','into','over','under','about'}
+        _toks = []
+        for _t in _re.findall(r"[A-Za-z0-9][A-Za-z0-9.%\-]*", query or ""):
+            if len(_t) > 1 and _t.lower() not in _stop and _t.lower() not in [x.lower() for x in _toks]:
+                _toks.append(_t)
+        sanitized = " OR ".join('"' + _t.replace('"', '""') + '"' for _t in _toks)
         if not sanitized:
             return []
 
         sql = """
             SELECT c.chunk_id, c.doc_id, c.text, c.trust, c.published_at,
-                   d.source_name, d.url
+                   d.source_name, d.url, d.origin
             FROM chunks_fts f
             JOIN chunks c ON c.rowid = f.rowid
             JOIN documents d ON d.doc_id = c.doc_id
@@ -250,13 +285,18 @@ def search_chunks_fts(query: str, company: Optional[str] = None, as_of: Optional
         """
         params = [sanitized, min_trust]
 
+        if not demo:
+            sql = sql + " AND d.origin != 'fixture'"
+
         if company:
             sql += " AND (c.company = ? OR c.company IS NULL)"
-            params.append(company)
+            params = [sanitized, min_trust, company]
+        else:
+            params = [sanitized, min_trust]
 
         if as_of:
-            sql += " AND c.published_at <= ?"
-            params.append(as_of)
+            sql += " AND substr(c.published_at, 1, 10) <= ?"
+            params.append(str(as_of)[:10])
 
         sql += " ORDER BY bm25(chunks_fts) LIMIT ?"
         params.append(k)
@@ -270,11 +310,11 @@ def search_chunks_fts(query: str, company: Optional[str] = None, as_of: Optional
 def upsert_llm_cache(key: str, response: str, model: str):
     conn = get_db_connection()
     try:
-        conn.execute("""
+        _execute_with_retry(conn, """
             INSERT INTO llm_cache (key, response, model, created_at)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET response=excluded.response, model=excluded.model
-        """, (key, response, model, datetime.utcnow().isoformat()))
+        """, (key, response, model, datetime.now(timezone.utc).isoformat()))
         conn.commit()
     finally:
         conn.close()
@@ -297,23 +337,36 @@ def make_chunk_id(doc_id: str, index: int) -> str:
     return f"{doc_id}#{index}"
 
 
-def insert_quarantine(chunk_id: str, doc_id: str, reason: str, regex_hits: str):
-    conn = get_db_connection()
+def insert_quarantine(chunk_id: str, doc_id: str, reason: str, regex_hits: str, conn: Optional[sqlite3.Connection] = None):
+    """Insert quarantine record. If conn is provided, use it; otherwise create new connection."""
+    close_conn = False
+    if conn is None:
+        conn = get_db_connection()
+        close_conn = True
     try:
-        conn.execute("""
+        if close_conn:
+            conn.execute("BEGIN IMMEDIATE")
+        _execute_with_retry(conn, """
             INSERT INTO quarantine (chunk_id, doc_id, reason, regex_hits, created_at)
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(chunk_id) DO UPDATE SET reason=excluded.reason, regex_hits=excluded.regex_hits
-        """, (chunk_id, doc_id, reason, regex_hits, datetime.utcnow().isoformat()))
-        conn.commit()
+        """, (chunk_id, doc_id, reason, regex_hits, datetime.now(timezone.utc).isoformat()))
+        if close_conn:
+            conn.commit()
+    except Exception:
+        if close_conn:
+            conn.rollback()
+        raise
     finally:
-        conn.close()
+        if close_conn:
+            conn.close()
 
 
 def insert_claim(claim: Dict[str, Any]):
     conn = get_db_connection()
     try:
-        conn.execute("""
+        conn.execute("BEGIN IMMEDIATE")
+        _execute_with_retry(conn, """
             INSERT INTO claims (claim_id, run_id, company, text, citation_json, trust, status, reject_reason)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(claim_id) DO UPDATE SET
@@ -326,6 +379,9 @@ def insert_claim(claim: Dict[str, Any]):
             claim.get("reject_reason")
         ))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -333,7 +389,8 @@ def insert_claim(claim: Dict[str, Any]):
 def insert_feed_item(item: Dict[str, Any]):
     conn = get_db_connection()
     try:
-        conn.execute("""
+        conn.execute("BEGIN IMMEDIATE")
+        _execute_with_retry(conn, """
             INSERT INTO feed_items (item_id, doc_id, verdict, reasons_json, injection, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(item_id) DO UPDATE SET
@@ -344,6 +401,9 @@ def insert_feed_item(item: Dict[str, Any]):
             json.dumps(item["reasons"]), int(item["injection"]), item["created_at"]
         ))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -351,18 +411,21 @@ def insert_feed_item(item: Dict[str, Any]):
 def upsert_forecast(company: str, as_of: str, run_id: str, forecast_json: str):
     conn = get_db_connection()
     try:
-        conn.execute("""
+        conn.execute("BEGIN IMMEDIATE")
+        _execute_with_retry(conn, """
             INSERT INTO forecasts (company, as_of, run_id, json)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(company, as_of, run_id) DO UPDATE SET json=excluded.json
         """, (company, as_of, run_id, forecast_json))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
 
 def get_forecast(company: str, as_of: str, run_id: str = "latest") -> Optional[Dict[str, Any]]:
-    """Get forecast for a company. If run_id='latest', get the most recent."""
     conn = get_db_connection()
     try:
         if run_id == "latest":
@@ -386,11 +449,15 @@ def get_forecast(company: str, as_of: str, run_id: str = "latest") -> Optional[D
 def upsert_portfolio_run(run_id: str, portfolio_json: str):
     conn = get_db_connection()
     try:
-        conn.execute("""
+        conn.execute("BEGIN IMMEDIATE")
+        _execute_with_retry(conn, """
             INSERT INTO portfolio_runs (run_id, created_at, json)
             VALUES (?, ?, ?)
             ON CONFLICT(run_id) DO UPDATE SET json=excluded.json
-        """, (run_id, datetime.utcnow().isoformat(), portfolio_json))
+        """, (run_id, datetime.now(timezone.utc).isoformat(), portfolio_json))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()

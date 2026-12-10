@@ -21,7 +21,7 @@ def test_rate_hike_verified_updates_forecast():
          patch("app.shock.handler.upsert_chunks"), \
          patch("app.shock.handler.scan_document", return_value={"status": "clean"}), \
          patch("app.shock.handler.scan_chunk", return_value={"status": "clean"}), \
-         patch("app.shock.handler.detect_injection", return_value=False), \
+         patch("app.shock.handler.scan_text", return_value={"flagged": False, "regex_hits": [], "llm_reason": ""}), \
          patch("app.shock.handler.classify_event") as mock_classify, \
          patch("app.shock.handler.analyze") as mock_analyze, \
          patch("app.shock.handler.build_portfolio") as mock_build, \
@@ -78,7 +78,7 @@ def test_fake_fraud_unverified_no_changes():
          patch("app.shock.handler.upsert_chunks"), \
          patch("app.shock.handler.scan_document", return_value={"status": "clean"}), \
          patch("app.shock.handler.scan_chunk", return_value={"status": "clean"}), \
-         patch("app.shock.handler.detect_injection", return_value=False), \
+         patch("app.shock.handler.scan_text", return_value={"flagged": False, "regex_hits": [], "llm_reason": ""}), \
          patch("app.shock.handler.classify_event") as mock_classify:
 
         mock_classify.return_value = MockEventClassification(

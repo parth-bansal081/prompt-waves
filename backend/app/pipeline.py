@@ -48,6 +48,18 @@ def analyze(company: str, as_of: Optional[str] = None, *, force: bool = False) -
     
     run_id = f"run_{uuid.uuid4().hex[:8]}"
     
+    # Extraction caching: cache keyed by (company, chunk_set_hash)
+    # This allows incremental re-runs when only new feed items are added
+    chunk_hash = _chunk_set_hash(company, as_of)
+    cache_key = (company, chunk_hash)
+    
+    if not force and cache_key in _extraction_cache:
+        trace["cache_hits"] += 1
+        raw_claims = _extraction_cache[cache_key]
+        trace["counts"]["cache_hit"] = True
+    else:
+        trace["counts"]["cache_hit"] = False
+    
     t0 = time.time()
     features = compute_features(company, as_of)
     calc_claims = compute_calc_claims(company, as_of)
@@ -59,9 +71,14 @@ def analyze(company: str, as_of: Optional[str] = None, *, force: bool = False) -
     trace["timings"]["baseline"] = time.time() - t0
     trace["counts"]["p_baseline"] = p_baseline
     
-    t0 = time.time()
-    raw_claims = extract_and_verify(company, as_of, run_id)
-    trace["timings"]["extract_verify"] = time.time() - t0
+    if not force and cache_key in _extraction_cache:
+        raw_claims = _extraction_cache[cache_key]
+        trace["timings"]["extract_verify"] = 0.0
+    else:
+        t0 = time.time()
+        raw_claims = extract_and_verify(company, as_of, run_id)
+        trace["timings"]["extract_verify"] = time.time() - t0
+        _extraction_cache[cache_key] = raw_claims
     
     passed_claims = [c for c in raw_claims if c.status == "passed"]
     rejected_claims = [c for c in raw_claims if c.status == "rejected"]

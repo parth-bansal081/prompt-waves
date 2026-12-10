@@ -2,10 +2,40 @@ from pydantic_settings import BaseSettings
 from pydantic import Field
 from typing import Optional
 import os
+import json
 from pathlib import Path
 
 
 BASE_DIR = Path(__file__).parent.parent
+PROJECT_ROOT = BASE_DIR.parent
+DATA_DIR = PROJECT_ROOT / "data"
+
+
+def load_companies_json() -> list:
+    """Load companies from the single source of truth: data/companies.json"""
+    path = DATA_DIR / "companies.json"
+    if not path.exists():
+        raise FileNotFoundError(f"Companies file not found at {path}")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def get_universe_tickers() -> list:
+    """Get tickers from companies.json (without .NS/.BO suffixes, then add .NS)"""
+    companies = load_companies_json()
+    tickers = []
+    for c in companies:
+        ticker = c.get("ticker", "").replace(".NS", "").replace(".BO", "")
+        if ticker:
+            tickers.append(f"{ticker}.NS")
+    return tickers
+
+
+def check_single_companies_json():
+    """Verify only one companies.json exists in the codebase."""
+    found = list(PROJECT_ROOT.rglob("companies.json"))
+    if len(found) > 1:
+        raise RuntimeError(f"Multiple companies.json files found: {[str(p) for p in found]}. Only data/companies.json should exist.")
 
 
 class Settings(BaseSettings):
@@ -29,12 +59,15 @@ class Settings(BaseSettings):
     NOTIONAL_PORTFOLIO_VALUE: float = 1000000.0  # ₹10,00,000
 
     class Config:
-        env_file = ".env"
+        env_file = str(PROJECT_ROOT / ".env")
         env_file_encoding = "utf-8"
         extra = "ignore"
 
 
 settings = Settings()
+
+# Verify single source of truth at import time
+check_single_companies_json()
 
 NEWS_FEEDS = {
     "google_news": "https://news.google.com/rss/search?q={name}+stock&hl=en-IN&gl=IN&ceid=IN:en",
@@ -44,11 +77,7 @@ NEWS_FEEDS = {
     "business_standard": "https://www.business-standard.com/rss/markets-106.rss",
 }
 
-UNIVERSE_TICKERS = [
-    "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS",
-    "SBIN.NS", "BAJFINANCE.NS", "ITC.NS", "HINDUNILVR.NS", "LT.NS",
-    "SUNPHARMA.NS", "MARUTI.NS", "BHARTIARTL.NS",
-]
+UNIVERSE_TICKERS = get_universe_tickers()
 
 TRAINING_UNIVERSE_TICKERS = [
     "ASIANPAINT.NS", "AXISBANK.NS", "BAJAJFINSV.NS", "BPCL.NS", "BRITANNIA.NS",
@@ -68,13 +97,11 @@ ALL_PRICE_TICKERS = UNIVERSE_TICKERS + TRAINING_UNIVERSE_TICKERS + INDEX_TICKERS
 SECTOR_MAP = {
     "RELIANCE.NS": "Energy/Conglomerate",
     "TCS.NS": "IT Services",
-    "INFY.NS": "IT Services",
     "HDFCBANK.NS": "Banking",
     "ICICIBANK.NS": "Banking",
     "SBIN.NS": "Banking",
     "BAJFINANCE.NS": "NBFC",
     "ITC.NS": "FMCG/Conglomerate",
-    "HINDUNILVR.NS": "FMCG",
     "LT.NS": "Engineering/Construction",
     "SUNPHARMA.NS": "Pharmaceuticals",
     "MARUTI.NS": "Automobile",

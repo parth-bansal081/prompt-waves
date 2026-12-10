@@ -1,4 +1,5 @@
 import argparse
+import os
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
@@ -15,9 +16,12 @@ from app.safety.firewall import scan_text, scan_document
 
 
 def ingest_document(doc: Dict[str, Any], scan: bool = True) -> str:
-    url_or_filename = doc.get("url", doc.get("title", "unknown"))
+    # Use pre-generated doc_id if provided (for local files with unique paths)
+    doc_id = doc.get("doc_id")
     published_at = doc.get("published_at", datetime.utcnow().strftime("%Y-%m-%d"))
-    doc_id = make_doc_id(url_or_filename, published_at)
+    if not doc_id:
+        url_or_filename = doc.get("url", doc.get("title", "unknown"))
+        doc_id = make_doc_id(url_or_filename, published_at)
 
     full_text = doc["text"]
     companies = doc.get("companies") or tag_companies(full_text)
@@ -59,15 +63,32 @@ def ingest_document(doc: Dict[str, Any], scan: bool = True) -> str:
     upsert_chunks(chunk_rows)
 
     if scan:
-        scan_document(doc_id)
+        from app.db import get_db_connection
+        conn = get_db_connection()
+        try:
+            scan_document(doc_id, conn=conn)
+        finally:
+            conn.close()
 
     return doc_id
 
 
 def run_ingest():
+    """Run ingestion based on INGEST_MODE environment variable."""
     init_db()
     print("Database initialized")
 
+    ingest_mode = os.getenv("INGEST_MODE", "live").lower()
+
+    if ingest_mode == "local":
+        print("Running in LOCAL ingestion mode...")
+        # Import here to avoid circular import
+        from app.ingest.load_local_dataset import ingest_local_dataset
+        ingest_local_dataset()
+        return
+
+    # Live mode (original behavior)
+    print("Running in LIVE ingestion mode...")
     stats = {"prices": 0, "financials": 0, "news": 0, "manual": 0}
 
     print("Fetching prices...")

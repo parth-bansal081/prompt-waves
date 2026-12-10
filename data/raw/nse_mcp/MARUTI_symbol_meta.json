@@ -1,0 +1,35 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "MARUTI",
+  "arguments": {
+    "symbol": "MARUTI"
+  },
+  "fetched_at": "2026-12-10T13:37:52+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "MARUTI",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "Maruti Suzuki India Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "false",
+    "tempSuspendedSeries": [
+      "IL"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE585B01010",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "MARUTI",
+    "casFlag": "false"
+  }
+}

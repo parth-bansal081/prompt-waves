@@ -2,9 +2,10 @@ from typing import Optional, List
 from datetime import date
 import uuid
 
-from app.safety.claims import extract_claims, compute_calc_claims, RawClaim
+from app.safety.claims import extract_claims, compute_calc_claims
 from app.safety.verifier import verify_claims, Claim
 from app.db import search_chunks_fts
+from app.schemas import RawClaim
 
 
 def extract_and_verify(company: str, as_of: Optional[str] = None, run_id: Optional[str] = None) -> List[Claim]:

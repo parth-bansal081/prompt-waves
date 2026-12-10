@@ -18,7 +18,6 @@ from app.portfolio.construct import build_portfolio, validate_portfolio
 from app.portfolio.stress import stress
 from app.shock.handler import handle_event, reset_live_feed, classify_event, determine_affected_tickers
 from app.safety.firewall import scan_text, scan_document
-from app.safety.manipulation import judge_feed_item
 from app.schemas import Forecast, FeedVerdict, ShockResult
 from app.safety.guardrails import filter_output
 from app.llm import llm_stats, LLMUnavailable

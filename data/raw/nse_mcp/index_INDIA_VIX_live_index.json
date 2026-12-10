@@ -1,0 +1,48 @@
+{
+  "tool": "live_index",
+  "retrieved_at": "2026-12-10T13:44:01+05:30",
+  "identifier": "INDIA VIX",
+  "arguments": {
+    "symbol": "INDIA VIX"
+  },
+  "data": {
+    "data": [
+      {
+        "change": -0.18,
+        "chart30Path": "",
+        "chart365Path": "",
+        "date30dAgo": "09-Nov-2026",
+        "date365dAgo": "09-Dec-2025",
+        "dayHigh": 14.59,
+        "dayLow": 13.93,
+        "ffmc": null,
+        "identifier": "INDIA VIX",
+        "lastPrice": 14.27,
+        "lastUpdateTime": "2026-12-10 13:43:54",
+        "marketType": null,
+        "nearWKH": 50.63991698374265,
+        "nearWKL": -63.64678899082569,
+        "open": 14.45,
+        "pChange": -1.24,
+        "perChange30d": -18.08,
+        "perChange365d": 30.8,
+        "previousClose": 14.45,
+        "priority": 1,
+        "series": null,
+        "stockIndClosePrice": 0,
+        "symbol": "INDIA VIX",
+        "totalTradedValue": 0,
+        "totalTradedVolume": 0,
+        "yearHigh": 28.91,
+        "yearLow": 8.72,
+        "chart30dPath": "https://nsearchives.nseindia.com/30d/INDIA-VIX.svg",
+        "chart365dPath": "https://nsearchives.nseindia.com/365d/INDIA-VIX.svg"
+      }
+    ],
+    "marketStatus": {
+      "market": "CM",
+      "marketStatus": "Open",
+      "marketStatusMessage": "Normal Market is Open"
+    }
+  }
+}

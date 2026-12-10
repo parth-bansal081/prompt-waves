@@ -54,6 +54,8 @@ export default function DisclosuresPage() {
 
   if (!disclosures) return null;
 
+  const evidenceCode = '&lt;evidence id="..." trust="N"&gt;...&lt;/evidence&gt;';
+
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
@@ -187,7 +189,7 @@ export default function DisclosuresPage() {
                 <p className="text-sm text-success-700">
                   Layer 1: Regex patterns (14 injection patterns, hidden text detection). 
                   Layer 2: LLM classifier (batch, fail-closed). 
-                  Layer 3: Evidence wrapping with <code className="bg-white/50 px-1 rounded">{'<evidence id="..." trust="N">...</evidence>'}</code>.
+                  Layer 3: Evidence wrapping with <code className="bg-white/50 px-1 rounded">{evidenceCode}</code>.
                 </p>
               </div>
             </div>
@@ -195,7 +197,7 @@ export default function DisclosuresPage() {
             <div className="flex items-start gap-3 p-3 bg-primary-50 rounded-lg border border-primary-200">
               <Shield className="h-5 w-5 text-primary-600 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-medium text-primary-800">Trust Tiers & Corroboration</p>
+                <p className="font-medium text-primary-800">Trust Tiers &amp; Corroboration</p>
                 <p className="text-sm text-primary-700">
                   Tier 3 (Official filings, RBI/SEBI), Tier 2 (Aggregators: yfinance, news RSS), Tier 1 (Unverified). 
                   Severe claims need Tier 3 OR 2×Tier 2. Coordinated hype detection (≥3 near-dupes in 24h).
@@ -208,7 +210,7 @@ export default function DisclosuresPage() {
               <div>
                 <p className="font-medium text-warning-800">Citation Verifier (5 Checks)</p>
                 <p className="text-sm text-warning-700">
-                  A) Chunk allowed & not future-dated. B) Quote exists (≥4 words, character-for-character). 
+                  A) Chunk allowed &amp; not future-dated. B) Quote exists (≥4 words, character-for-character). 
                   C) Numbers match (with tolerance). D) Entailment via batched LLM (no outside knowledge). 
                   E) Calc claims recomputed from price tables.
                 </p>
@@ -231,7 +233,7 @@ export default function DisclosuresPage() {
         <div className="card">
           <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <Zap className="h-5 w-5" />
-            Forecast Method & Measured Baseline
+            Forecast Method &amp; Measured Baseline
           </h2>
           <div className="space-y-4">
             <div className="p-3 bg-gray-50 rounded-lg">
@@ -239,7 +241,7 @@ export default function DisclosuresPage() {
               <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
                 <li>Features: ret_5d, ret_20d, ret_60d, rel_20d, rel_60d, vol_20d, vol_60d, dist_52w_high, volume_z_20d, beta_60d</li>
                 <li>Model: LogisticRegression (L2, standardized), walk-forward purged split (train/val/test = 5y/6m/6m)</li>
-                <li>Shrinkage: λ ∈ {0, .25, .5, .75, 1} chosen on validation to minimize Brier</li>
+                <li>Shrinkage: λ ∈ {"{0, .25, .5, .75, 1}"} chosen on validation to minimize Brier</li>
                 <li>If model doesn't beat base rate on validation → λ = 0 (honest "no edge")</li>
               </ul>
             </div>
@@ -249,7 +251,7 @@ export default function DisclosuresPage() {
               <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
                 <li>Three parallel agents (Bull, Bear, Risk) + Judge (pro tier when available)</li>
                 <li>Evidence-wrapped, schema-constrained, temperature 0</li>
-                <li>Nudge clipped to ±0.10; <2 supporting claims → nudge = 0</li>
+                <li>Nudge clipped to ±0.10; &lt;2 supporting claims → nudge = 0</li>
                 <li>Thesis sentences without valid claim IDs dropped; empty thesis → insufficient_evidence</li>
               </ul>
             </div>
@@ -269,7 +271,7 @@ export default function DisclosuresPage() {
         <div className="card">
           <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5" />
-            Known Limitations & Honest Caveats
+            Known Limitations &amp; Honest Caveats
           </h2>
           <div className="space-y-3">
             <div className="flex items-start gap-3 p-3 bg-danger-50 rounded-lg border border-danger-200">

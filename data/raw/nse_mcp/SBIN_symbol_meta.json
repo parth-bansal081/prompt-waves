@@ -1,0 +1,41 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "SBIN",
+  "arguments": {
+    "symbol": "SBIN"
+  },
+  "fetched_at": "2026-12-10T13:28:04+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "SBIN",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "State Bank of India",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [
+      "IL",
+      "N1",
+      "N2",
+      "N3",
+      "N4",
+      "N5",
+      "N6"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE062A01020",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "SBIN",
+    "casFlag": "false"
+  }
+}

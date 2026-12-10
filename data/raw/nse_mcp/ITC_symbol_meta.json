@@ -1,0 +1,33 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "ITC",
+  "arguments": {
+    "symbol": "ITC"
+  },
+  "fetched_at": "2026-12-10T13:37:49+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "ITC",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "ITC Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "false",
+    "tempSuspendedSeries": [],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE154A01025",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "ITC",
+    "casFlag": "false"
+  }
+}

@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { BarChart2, CheckCircle, Shield, Zap, Database, Clock, TrendingUp, AlertTriangle } from 'lucide-react';
-import { api } from '@/lib/api';
-import { formatPercent, formatNumber } from '@/lib/utils';
+import { useEffect, useState } from "react";
+import { CheckCircle, Shield, Zap, Database, Clock, TrendingUp, AlertTriangle, XCircle } from "lucide-react";
+import { api } from "@/lib/api";
+import { formatPercent, formatNumber } from "@/lib/utils";
 
 interface MetricsData {
   citation_pass_rate: number;
@@ -30,7 +30,7 @@ export default function MetricsPage() {
         const data = await api.metrics();
         setMetrics(data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load metrics');
+        setError(err instanceof Error ? err.message : "Failed to load metrics");
       } finally {
         setLoading(false);
       }
@@ -43,7 +43,7 @@ export default function MetricsPage() {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
       </div>
     );
   }
@@ -63,6 +63,11 @@ export default function MetricsPage() {
   const totalBlocked = (metrics.items_blocked?.injection || 0) + (metrics.items_blocked?.unverified || 0) + (metrics.items_blocked?.rejected || 0);
   const totalLLMCalls = metrics.llm_calls || 0;
   const cacheHitRate = totalLLMCalls > 0 ? metrics.cache_hits / totalLLMCalls : 0;
+
+  const baseRate = metrics.baseline_brier_base_rate || 0.25;
+  const modelRate = metrics.baseline_brier || 0.25;
+  const progressValue = Math.max(0, (baseRate - modelRate) / baseRate * 100);
+  const progressWidth = `${progressValue}%`;
 
   return (
     <div className="space-y-6">
@@ -195,25 +200,25 @@ export default function MetricsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Brier Score (Model)</p>
-                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier?.toFixed(4) || 'N/A'}</p>
+                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier?.toFixed(4) || "N/A"}</p>
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Brier Score (Base Rate)</p>
-                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier_base_rate?.toFixed(4) || 'N/A'}</p>
+                <p className="text-2xl font-bold text-gray-900">{metrics.baseline_brier_base_rate?.toFixed(4) || "N/A"}</p>
               </div>
             </div>
             
             <div className="p-3 bg-gray-50 rounded-lg">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-gray-500">Model vs Base Rate</span>
-                <span className="font-medium" style={{ color: (metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? '#16a34a' : '#dc2626' }}>
-                  {(metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? 'Better than base rate' : 'No edge over base rate'}
+                <span className="font-medium" style={{ color: (metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? "#16a34a" : "#dc2626" }}>
+                  {(metrics.baseline_brier || 0.25) < (metrics.baseline_brier_base_rate || 0.25) ? "Better than base rate" : "No edge over base rate"}
                 </span>
               </div>
               <div className="h-2 bg-gray-200 rounded overflow-hidden">
                 <div 
                   className="h-full bg-primary-600 rounded" 
-                  style={{ width: `${Math.max(0, ((metrics.baseline_brier_base_rate || 0.25) - (metrics.baseline_brier || 0.25)) / (metrics.baseline_brier_base_rate || 0.25) * 100)}%` }}
+                  style={{ width: progressWidth }}
                 />
               </div>
             </div>
@@ -222,7 +227,7 @@ export default function MetricsPage() {
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Lambda (Shrinkage)</p>
                 <p className="text-xl font-bold text-gray-900">{metrics.baseline_brier_base_rate && metrics.baseline_brier ? 
-                  formatNumber(Math.max(0, 1 - (metrics.baseline_brier / metrics.baseline_brier_base_rate))) : 'N/A'}</p>
+                  (1 - (metrics.baseline_brier / metrics.baseline_brier_base_rate)).toFixed(2) : "N/A"}</p>
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Reliability Bins</p>
@@ -274,7 +279,7 @@ export default function MetricsPage() {
                 </div>
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                {metrics.llm_calls > 0 ? formatPercent((metrics.cache_hits || 0) / metrics.llm_calls) : '0%'}
+                {metrics.llm_calls > 0 ? ((metrics.cache_hits || 0) / metrics.llm_calls * 100).toFixed(1) + "%" : "0%"}
               </p>
             </div>
 
@@ -305,7 +310,7 @@ export default function MetricsPage() {
                 </div>
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                {metrics.avg_analyze_latency_ms > 0 ? `${(metrics.avg_analyze_latency_ms / 1000).toFixed(1)}s` : '< 60s (target)'}
+                {metrics.avg_analyze_latency_ms > 0 ? `${(metrics.avg_analyze_latency_ms / 1000).toFixed(1)}s` : "< 60s (target)"}
               </p>
             </div>
 
@@ -316,10 +321,10 @@ export default function MetricsPage() {
                 </div>
                 <div>
                   <p className="font-medium text-gray-900">Target</p>
-                  <p className="text-sm text-gray-500">Live re-run < 60s</p>
+                  <p className="text-sm text-gray-500">Live re-run &lt; 60s</p>
                 </div>
               </div>
-              <p className="text-2xl font-bold text-gray-900">< 60s</p>
+              <p className="text-2xl font-bold text-gray-900">&lt; 60s</p>
             </div>
 
             <div className="pt-3 border-t border-gray-200">

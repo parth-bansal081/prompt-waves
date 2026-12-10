@@ -127,6 +127,7 @@ export default function PortfolioPage() {
               <p className="text-2xl font-bold text-warning-800">{portfolio.positions.length}</p>
             </div>
           </div>
+        </div>
         
         <div className="card bg-danger-50 border-danger-200">
           <div className="flex items-center gap-3">
@@ -271,7 +272,7 @@ export default function PortfolioPage() {
             ))}
           </div>
 
-          {stress?.limit_actions?.length > 0 && (
+          {stress && stress.limit_actions.length > 0 && (
             <div className="mt-4 p-3 bg-warning-50 border border-warning-200 rounded-lg">
               <h4 className="font-semibold text-warning-800 mb-2">Limit Actions Taken</h4>
               <ul className="list-disc list-inside text-sm text-warning-700 space-y-1">

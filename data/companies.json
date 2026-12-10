@@ -1,0 +1,148 @@
+[
+  {
+    "ticker": "HDFCBANK",
+    "name": "HDFC Bank Limited",
+    "aliases": [
+      "HDFC Bank",
+      "HDFC",
+      "HDFCBANK",
+      "HDFCBANK.NS",
+      "HDFCBANK.BO"
+    ],
+    "sector": "Financial Services / Private Sector Bank"
+  },
+  {
+    "ticker": "ICICIBANK",
+    "name": "ICICI Bank Limited",
+    "aliases": [
+      "ICICI Bank",
+      "ICICI",
+      "ICICIBANK",
+      "ICICIBANK.NS",
+      "ICICIBANK.BO"
+    ],
+    "sector": "Financial Services / Private Sector Bank"
+  },
+  {
+    "ticker": "SBIN",
+    "name": "State Bank of India",
+    "aliases": [
+      "State Bank of India",
+      "SBI",
+      "SBIN",
+      "SBIN.NS",
+      "SBIN.BO"
+    ],
+    "sector": "Financial Services / Public Sector Bank"
+  },
+  {
+    "ticker": "BAJFINANCE",
+    "name": "Bajaj Finance Limited",
+    "aliases": [
+      "Bajaj Finance",
+      "BFL",
+      "BAJFINANCE",
+      "BAJFINANCE.NS",
+      "BAJFINANCE.BO"
+    ],
+    "sector": "Financial Services / NBFC"
+  },
+  {
+    "ticker": "RELIANCE",
+    "name": "Reliance Industries Limited",
+    "aliases": [
+      "Reliance Industries",
+      "Reliance",
+      "RIL",
+      "RELIANCE",
+      "RELIANCE.NS",
+      "RELIANCE.BO"
+    ],
+    "sector": "Oil Gas & Consumable Fuels / Refineries & Marketing"
+  },
+  {
+    "ticker": "TCS",
+    "name": "Tata Consultancy Services Limited",
+    "aliases": [
+      "Tata Consultancy Services",
+      "Tata Consultancy",
+      "TCS",
+      "TCS.NS",
+      "TCS.BO"
+    ],
+    "sector": "Information Technology / IT - Software"
+  },
+  {
+    "ticker": "BHARTIARTL",
+    "name": "Bharti Airtel Limited",
+    "aliases": [
+      "Bharti Airtel",
+      "Airtel",
+      "BHARTIARTL",
+      "BHARTIARTL.NS",
+      "BHARTIARTL.BO"
+    ],
+    "sector": "Telecommunication / Telecom - Services"
+  },
+  {
+    "ticker": "LT",
+    "name": "Larsen & Toubro Limited",
+    "aliases": [
+      "Larsen & Toubro",
+      "Larsen and Toubro",
+      "L&T",
+      "LT",
+      "LT.NS",
+      "LT.BO"
+    ],
+    "sector": "Construction / Civil Construction"
+  },
+  {
+    "ticker": "ITC",
+    "name": "ITC Limited",
+    "aliases": [
+      "ITC",
+      "ITC Ltd",
+      "ITC Limited",
+      "ITC.NS",
+      "ITC.BO"
+    ],
+    "sector": "Fast Moving Consumer Goods / Diversified FMCG"
+  },
+  {
+    "ticker": "SUNPHARMA",
+    "name": "Sun Pharmaceutical Industries Limited",
+    "aliases": [
+      "Sun Pharma",
+      "Sun Pharmaceutical",
+      "SUNPHARMA",
+      "SUNPHARMA.NS",
+      "SUNPHARMA.BO"
+    ],
+    "sector": "Healthcare / Pharmaceuticals"
+  },
+  {
+    "ticker": "MARUTI",
+    "name": "Maruti Suzuki India Limited",
+    "aliases": [
+      "Maruti Suzuki",
+      "Maruti",
+      "MSIL",
+      "MARUTI",
+      "MARUTI.NS",
+      "MARUTI.BO"
+    ],
+    "sector": "Automobile and Auto Components / Automobiles"
+  },
+  {
+    "ticker": "NTPC",
+    "name": "NTPC Limited",
+    "aliases": [
+      "NTPC",
+      "National Thermal Power Corporation",
+      "NTPC.NS",
+      "NTPC.BO"
+    ],
+    "sector": "Power / Power Generation"
+  }
+]

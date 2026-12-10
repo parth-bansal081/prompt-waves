@@ -4,21 +4,9 @@ from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 
 from app.forecast.features import compute_features
+from app.schemas import RawClaim, Citation
 
 logger = logging.getLogger(__name__)
-
-class Citation(BaseModel):
-    kind: str
-    doc_id: Optional[str] = None
-    chunk_id: Optional[str] = None
-    start: Optional[int] = None
-    end: Optional[int] = None
-    quote: Optional[str] = None
-    table: Optional[str] = None
-    date_from: Optional[str] = None
-    date_to: Optional[str] = None
-    formula: Optional[str] = None
-    value: Optional[float] = None
 
 class Claim(BaseModel):
     claim_id: str
@@ -28,13 +16,6 @@ class Claim(BaseModel):
     trust: int
     status: str
     reject_reason: Optional[str] = None
-
-class RawClaim(BaseModel):
-    claim_id: str
-    company: str
-    claim: str
-    citation: Citation
-    quote: Optional[str] = None
 
 class ExtractedClaim(BaseModel):
     claim: str
@@ -140,7 +121,6 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
 
 def compute_calc_claims(company: str, as_of: str) -> list[RawClaim]:
     """Generate calc claims from features with calc citations."""
-    from app.forecast.features import compute_features
     features = compute_features(company, as_of)
     claims = []
     

@@ -1,0 +1,38 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "NTPC",
+  "arguments": {
+    "symbol": "NTPC"
+  },
+  "fetched_at": "2026-12-10T13:37:54+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "NTPC",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "NTPC Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [
+      "N1",
+      "N4",
+      "U1",
+      "U4"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE733E01010",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "NTPC",
+    "casFlag": "false"
+  }
+}

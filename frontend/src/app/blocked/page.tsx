@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { Shield, AlertTriangle, XCircle, FileText, Search, Filter } from 'lucide-react';
-import { api } from '@/lib/api';
-import { trustLabel, trustClass, formatPercent } from '@/lib/utils';
+import { useEffect, useState } from "react";
+import { Shield, AlertTriangle, XCircle, FileText, Search, Filter } from "lucide-react";
+import { api } from "@/lib/api";
+import { trustLabel, trustClass, formatPercent } from "@/lib/utils";
 
 interface BlockedData {
   quarantined: Array<any>;
@@ -15,8 +15,8 @@ export default function BlockedPage() {
   const [data, setData] = useState<BlockedData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'quarantined' | 'held' | 'rejected'>('quarantined');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<"quarantined" | "held" | "rejected">("quarantined");
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     const loadData = async () => {
@@ -24,7 +24,7 @@ export default function BlockedPage() {
         const result = await api.blocked();
         setData(result);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load blocked items');
+        setError(err instanceof Error ? err.message : "Failed to load blocked items");
       } finally {
         setLoading(false);
       }
@@ -35,7 +35,7 @@ export default function BlockedPage() {
   const filteredItems = (items: Array<any>) => {
     if (!searchQuery) return items;
     const query = searchQuery.toLowerCase();
-    return items.filter(item => 
+    return items.filter((item) =>
       item.excerpt?.toLowerCase().includes(query) ||
       item.source_name?.toLowerCase().includes(query) ||
       item.reasons?.some((r: string) => r.toLowerCase().includes(query)) ||
@@ -46,7 +46,7 @@ export default function BlockedPage() {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
       </div>
     );
   }
@@ -62,18 +62,18 @@ export default function BlockedPage() {
   }
 
   const tabs = [
-    { id: 'quarantined', label: 'Quarantined (Injection)', count: data?.quarantined?.length || 0, icon: Shield },
-    { id: 'held', label: 'Held (Unverified)', count: data?.held_unverified?.length || 0, icon: AlertTriangle },
-    { id: 'rejected', label: 'Rejected (Hype/Contradicted)', count: data?.rejected?.length || 0, icon: XCircle },
+    { id: "quarantined", label: "Quarantined (Injection)", count: data?.quarantined?.length || 0, icon: Shield },
+    { id: "held", label: "Held (Unverified)", count: data?.held_unverified?.length || 0, icon: AlertTriangle },
+    { id: "rejected", label: "Rejected (Hype/Contradicted)", count: data?.rejected?.length || 0, icon: XCircle },
   ];
 
-  const currentItems = activeTab === 'quarantined' ? data?.quarantined || [] : activeTab === 'held' ? data?.held_unverified || [] : data?.rejected || [];
+  const currentItems = activeTab === "quarantined" ? data?.quarantined || [] : activeTab === "held" ? data?.held_unverified || [] : data?.rejected || [];
   const filtered = filteredItems(currentItems);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Blocked & Held Items</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Blocked &amp; Held Items</h1>
         <p className="text-gray-600">Items blocked by firewall, held for verification, or rejected by manipulation detector</p>
       </div>
 
@@ -96,8 +96,8 @@ export default function BlockedPage() {
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    ? "bg-primary-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                 }`}
               >
                 <tab.icon className="h-4 w-4" />
@@ -136,7 +136,7 @@ export default function BlockedPage() {
                         <span key={i} className="badge badge-gray">{reason}</span>
                       ))}
                       {item.regex_hits?.map((hit: string, i: number) => (
-                        <span key={i} className="badge badge-danger">Pattern: {hit.split(':')[1] || hit}</span>
+                        <span key={i} className="badge badge-danger">Pattern: {hit.split(":")[1] || hit}</span>
                       ))}
                     </div>
                   </div>
@@ -148,7 +148,7 @@ export default function BlockedPage() {
                       </div>
                     )}
                     {item.verdict && (
-                      <span className={`badge ${item.verdict === 'rejected' ? 'badge-danger' : item.verdict === 'unverified' ? 'badge-warning' : 'badge-gray'}`}>
+                      <span className={`badge ${item.verdict === "rejected" ? "badge-danger" : item.verdict === "unverified" ? "badge-warning" : "badge-gray"}`}>
                         {item.verdict}
                       </span>
                     )}
@@ -157,6 +157,7 @@ export default function BlockedPage() {
                     )}
                   </div>
                 </div>
+              </div>
               ))}
           </div>
         )}

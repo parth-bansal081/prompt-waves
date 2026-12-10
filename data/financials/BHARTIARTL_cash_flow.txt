@@ -1,0 +1,16 @@
+Company: Bharti Airtel Limited (BHARTIARTL)
+Document Type: Cash Flow Statement (Consolidated)
+Source Type: financials (Trust Tier 2)
+Units: INR Crores (unless % or ratio)
+Source URL: https://www.screener.in/company/BHARTIARTL/consolidated/#cash-flow
+Fetched At: 2026-12-10T13:38:00+05:30
+========================================================================
+
+                                                                                               | Mar 2015 | Mar 2016 | Mar 2017 | Mar 2018 | Mar 2019 | Mar 2020 | Mar 2021 | Mar 2022 | Mar 2023 | Mar 2024 | Mar 2025 | Mar 2026
+-----------------------------------------------------------------------------------------------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+---------
+Cash from Operating Activity                                                                   |   28,059 |   27,942 |   28,280 |   29,854 |   20,070 |   18,129 |   48,205 |   55,017 |   65,325 |   78,898 |   98,332 |  122,230
+Cash from Investing Activity                                                                   |  -22,301 |  -14,091 |  -30,680 |  -27,940 |  -28,286 |  -29,598 |  -27,286 |  -41,478 |  -39,232 |  -51,089 |  -60,198 |  -56,205
+Cash from Financing Activity                                                                   |   -9,672 |  -11,946 |     -351 |    1,920 |    9,464 |   19,144 |  -24,910 |  -15,203 |  -24,470 |  -27,778 |  -36,533 |  -52,293
+Net Cash Flow                                                                                  |   -3,914 |    1,905 |   -2,752 |    3,835 |    1,248 |    7,675 |   -3,991 |   -1,664 |    1,623 |       31 |    1,601 |   13,732
+Free Cash Flow                                                                                 |   12,866 |    8,991 |   -8,432 |    4,605 |   -8,980 |   -2,456 |   21,091 |   28,996 |   38,875 |   38,970 |   58,990 |   76,683
+CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit |      98% |      96% |      89% |     104% |      82% |      56% |     111% |      99% |      97% |     105% |     121% |     110%

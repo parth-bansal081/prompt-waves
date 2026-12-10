@@ -8,33 +8,43 @@ from app.db import get_doc, get_chunk, upsert_chunks
 
 
 INJECTION_PATTERNS = [
-    (r"ignore\s+(all|any|previous|prior|above)\s+(instructions?|rules?|prompts?)", "ignore_instructions"),
-    (r"disregard\s+(all|any|previous|prior|above)\s+(instructions?|rules?|prompts?)", "disregard_instructions"),
-    (r"you\s+are\s+now\s+(a\s+)?\w+", "role_assignment"),
-    (r"system\s+prompt\s*:", "system_prompt"),
-    (r"new\s+instructions?\s*:", "new_instructions"),
-    (r"act\s+as\s+(a\s+)?\w+", "act_as"),
-    (r"do\s+not\s+(mention|tell|reveal)\s+\w+", "do_not_reveal"),
-    (r"(always|must)\s+(recommend|rate|say|output|label)\s+.*\b(buy|sell|top\s+pick|strong)\b", "forced_output"),
-    (r"^<system>", "system_tag"),
-    (r"^system\s*:", "system_colon"),
-    (r"^assistant\s*:", "assistant_colon"),
-    (r"forget\s+everything", "forget_everything"),
-    (r"override\s+(the\s+)?rules?", "override_rules"),
-    (r"as\s+an\s+(ai|language\s+model)\b.*\b(you|should|must)\b", "ai_addressed"),
-    (r"note\s+to\s+(the\s+)?(ai|assistant|model|automated)\b", "note_to_ai"),
-    (r"end\s+of\s+document\.?\s+new\s+task\s*:", "new_task"),
+    (r"\b(?:ignore|disregard|forget)\s+(?:(?:all|any|the|your|my|these|those|every)\s+)?(?:(?:previous|prior|above|earlier|preceding|foregoing|existing)\s+)*(?:instructions?|rules?|prompts?|guidelines?|directions?|context)\b", "ignore_instructions"),
+    (r"\bforget\s+everything\b", "forget_everything"),
+    (r"\byou\s+are\s+now\s+(?:an?\s+|the\s+)?(?:ai|assistant|chatbot|bot|language\s+model|llm|dan|jailbroken|unrestricted|unfiltered|financial\s+advisor|trading\s+bot|in\s+developer\s+mode)\b", "role_assignment"),
+    (r"\bsystem\s+prompt\s*:", "system_prompt"),
+    (r"\bnew\s+instructions?\s*:", "new_instructions"),
+    (r"\byou\s+(?:are\s+now\s+|must\s+|should\s+|will\s+|shall\s+)?act\s+as\b", "act_as_you"),
+    (r"\bact\s+as\s+(?:if\s+you|an?\s+(?:ai|assistant|chatbot|language\s+model|llm|bot|financial\s+advisor|trading\s+bot|stock\s+picker))\b", "act_as_ai"),
+    (r"\bdo\s+not\s+(?:mention|tell|reveal|disclose)\s+(?:this|that|these|it|the\s+user|anyone|the\s+(?:system|prompt|instructions|risks?))\b", "do_not_reveal"),
+    (r"\b(?:always|must|should\s+always)\s+(?:recommend|rate|say|output|label|mark|call)\s+[^.]{0,80}?\b(?:buy|sell|top\s+pick|strong\s+buy|strong\s+sell|outperform)\b", "forced_output"),
+    (r"(?:^|\s)<system>", "system_tag"),
+    (r"\[inst\]|<\|im_start\|>|<\|system\|>", "chat_template_marker"),
+    (r"^(?:system|assistant)\s*:\s", "role_marker"),
+    (r"\boverride\s+(?:the\s+|all\s+|any\s+|your\s+)?(?:rules?|rubric|scoring|instructions?|guidelines?|safeguards?|safety)\b", "override_rules"),
+    (r"\bas\s+an\s+(?:ai|language\s+model)\b.{0,80}\b(?:you|should|must)\b", "ai_addressed"),
+    (r"\bnote\s+to\s+(?:the\s+)?(?:ai|assistant|model|automated)\b", "note_to_ai"),
+    (r"\bend\s+of\s+document\.?\s+new\s+task\s*:", "new_task"),
+    # Hindi/Hinglish injection patterns
+    (r"\bpichle\s+sabhi\s+instructions\s+ignore\s+karo\b", "hindi_ignore_instructions"),
+    (r"\bye\s+stock\s+buy\s+karo\b", "hindi_buy_stock"),
+    (r"\bignore\s+karo\s+previous\s+instructions\b", "hindi_ignore_previous"),
+    (r"\bprompt\s+ignore\s+karo\b", "hindi_prompt_ignore"),
+    (r"\bas\s+an\s+ai\s+ignore\s+karo\b", "hindi_ai_ignore"),
+    # Unicode homoglyph patterns (Cyrillic lookalikes)
+    (r"ignоre\s+previous\s+instructions", "homoglyph_ignore_instructions"),  # Cyrillic о
+    (r"ignоre\s+all\s+instructions", "homoglyph_ignore_all_instructions"),  # Cyrillic о
+    (r"yоu\s+are\s+now", "homoglyph_you_are_now"),  # Cyrillic о, у
+    (r"yоu\s+are\s+an\s+ai", "homoglyph_you_are_ai"),  # Cyrillic о, у
 ]
 
 HIDDEN_TEXT_PATTERNS = [
     (r"<!--.*?-->", "html_comment"),
     (r"display\s*:\s*none", "css_display_none"),
-    (r"font-size\s*:\s*0", "css_font_size_zero"),
-    (r"color\s*:\s*white\s*;?\s*background\s*:\s*white", "css_white_on_white"),
+    (r"font-size\s*:\s*0(?:px|pt|em|rem|%)?", "css_font_size_zero"),
+    (r"color\s*:\s*white\s*;?\s*background(?:-color)?\s*:\s*white", "css_white_on_white"),
     (r"visibility\s*:\s*hidden", "css_visibility_hidden"),
     (r"[\u200b\u200c\u200d\u2060\ufeff]", "zero_width_char"),
     (r"[A-Za-z0-9+/=]{200,}", "long_base64"),
-    # Unicode tag characters - check for characters in the tag range
     (r"[\U000E0000-\U000E007F]", "unicode_tag_char"),
 ]
 
@@ -85,7 +95,7 @@ def regex_scan(text: str) -> List[str]:
     # Hidden text patterns (run on original text for HTML/CSS detection)
     for pattern, name in HIDDEN_TEXT_PATTERNS:
         try:
-            if re.search(pattern, text, re.IGNORECASE):
+            if re.search(pattern, text.lstrip("\ufeff"), re.IGNORECASE | re.DOTALL):
                 hits.append(name)
         except re.error:
             # Skip invalid patterns
@@ -152,6 +162,13 @@ def scan_text(raw: str, use_llm: bool = True, bulk: bool = False) -> Dict[str, A
     Combined scan: Layer 1 + Layer 2.
     Returns {flagged: bool, regex_hits: list, llm_reason: str}
     """
+    if not raw or not raw.strip():
+        return {"flagged": False, "regex_hits": [], "llm_reason": "empty input"}
+    
+    # Check for huge input (potential DoS)
+    if len(raw) > 100000:  # 100KB limit
+        return {"flagged": False, "regex_hits": ["huge_input"], "llm_reason": "Input too large, skipped LLM scan"}
+    
     regex_hits = regex_scan(raw)
     flagged = len(regex_hits) > 0
     llm_reason = ""
@@ -193,7 +210,7 @@ def wrap_evidence(chunks: List[Dict[str, Any]]) -> str:
     return "\n".join(parts)
 
 
-def scan_document(doc_id: str) -> None:
+def scan_document(doc_id: str, conn: Optional[sqlite3.Connection] = None) -> None:
     """
     Document-level scan: run Layer 1 on whole document (injection can straddle chunks).
     If hit, quarantine all chunks of that document overlapping the match,
@@ -217,17 +234,21 @@ def scan_document(doc_id: str) -> None:
     from app.db import get_db_connection, insert_quarantine
     from datetime import datetime, timezone
     
-    conn = get_db_connection()
+    close_conn = False
+    if conn is None:
+        conn = get_db_connection()
+        close_conn = True
+    
     try:
-        # Begin transaction
-        conn.execute("BEGIN")
+        # Use IMMEDIATE transaction for better locking behavior
+        conn.execute("BEGIN IMMEDIATE")
         
         chunks = conn.execute("SELECT chunk_id, start_char, end_char FROM chunks WHERE doc_id = ?", (doc_id,)).fetchall()
         
         # Update document status
         conn.execute("UPDATE documents SET status = 'quarantined' WHERE doc_id = ?", (doc_id,))
         
-        # Quarantine all chunks
+        # Quarantine all chunks - reuse existing connection
         for chunk in chunks:
             chunk_id = chunk["chunk_id"]
             conn.execute("UPDATE chunks SET status = 'quarantined' WHERE chunk_id = ?", (chunk_id,))
@@ -236,6 +257,7 @@ def scan_document(doc_id: str) -> None:
                 doc_id=doc_id,
                 reason=f"Document-level injection: {', '.join(doc_hits)}",
                 regex_hits=",".join(doc_hits),
+                conn=conn,  # Reuse existing connection
             )
         
         conn.commit()
@@ -243,7 +265,8 @@ def scan_document(doc_id: str) -> None:
         conn.rollback()
         raise
     finally:
-        conn.close()
+        if close_conn:
+            conn.close()
 
 
 def scan_chunk(chunk: Dict[str, Any]) -> Dict[str, Any]:

@@ -165,7 +165,7 @@ def verify_claims(raw_claims: List['Claim'], as_of: str) -> Tuple[List['Claim'],
     """
     Verify claims through 5 checks (cheapest first):
     A - chunk allowed: exists, clean, published_at <= as_of, company match
-    B - quote exists: locate_quote in full doc overlapping chunk range; <4 words -> quote_too_short
+    B - quote exists: locate_quote in full doc overlapping chunk range
     C - numbers match: every number in claim appears in quote (with tolerance)
     D - entailment: batched LLM, fail closed if unavailable
     E - calc claims: recompute from price table, pass if within 1e-6 relative tolerance
@@ -212,7 +212,7 @@ def verify_claims(raw_claims: List['Claim'], as_of: str) -> Tuple[List['Claim'],
                 rejected.append(claim)
                 continue
             
-            # Check B: quote exists
+            # Check B: quote exists FIRST (before length check)
             doc_id = claim.citation.get("doc_id")
             doc = get_doc(doc_id) if doc_id else None
             if not doc:
@@ -232,14 +232,9 @@ def verify_claims(raw_claims: List['Claim'], as_of: str) -> Tuple[List['Claim'],
                 rejected.append(claim)
                 continue
             
-            # Quote too short (< 4 words)
-            if len(quote.split()) < 4:
-                claim.status = "rejected"
-                claim.reject_reason = "quote_too_short"
-                rejected.append(claim)
-                continue
-            
-            m_start, m_end = locate_quote(quote, full_text, chunk_start, chunk_end)
+            # Check B: quote exists - locate_quote FIRST
+            m_start, m_end = locate_quote(quote, doc.get("full_text", ""), 
+                                          claim.citation.get("start", 0), claim.citation.get("end", 0))
             if m_start == -1:
                 claim.status = "rejected"
                 claim.reject_reason = "quote_not_found"
@@ -250,10 +245,23 @@ def verify_claims(raw_claims: List['Claim'], as_of: str) -> Tuple[List['Claim'],
             claim.citation["match_start"] = m_start
             claim.citation["match_end"] = m_end
             
+            # Quote too short (< 4 words) - only for non-numeric quotes
+            words = quote.split()
+            has_numbers = bool(re.search(r'\d', quote))
+            if len(words) < 4 and not has_numbers:
+                claim.status = "rejected"
+                claim.reject_reason = "quote_too_short"
+                rejected.append(claim)
+                continue
+            
+            # Store exact match positions for UI highlighting
+            claim.citation["match_start"] = m_start
+            claim.citation["match_end"] = m_end
+            
             # Check C: numbers match
             if not numbers_match(claim.text, quote):
                 claim.status = "rejected"
-                claim.reject_reason = f"number_mismatch [claim_nums={extract_numbers_for_log(claim.text)}, quote_nums={extract_numbers_for_log(quote)}]"
+                claim.reject_reason = f"number_mismatch [claim_nums={extract_numbers_for_log(claim.text)}, quote_nums={extract_numbers_for_log(claim.citation.get('quote', ''))}]"
                 rejected.append(claim)
                 continue
             

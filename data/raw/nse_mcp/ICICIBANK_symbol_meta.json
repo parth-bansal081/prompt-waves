@@ -1,0 +1,36 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "ICICIBANK",
+  "arguments": {
+    "symbol": "ICICIBANK"
+  },
+  "fetched_at": "2026-12-10T13:28:03+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "ICICIBANK",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "ICICI Bank Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [
+      "E2",
+      "IL"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE090A01021",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "ICICIBANK",
+    "casFlag": "false"
+  }
+}

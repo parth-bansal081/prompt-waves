@@ -1,0 +1,16 @@
+Company: Larsen & Toubro Limited (LT)
+Document Type: Cash Flow Statement (Consolidated)
+Source Type: financials (Trust Tier 2)
+Units: INR Crores (unless % or ratio)
+Source URL: https://www.screener.in/company/LT/consolidated/#cash-flow
+Fetched At: 2026-12-10T13:42:00+05:30
+========================================================================
+
+                                                                                               | Mar 2015 | Mar 2016 | Mar 2017 | Mar 2018 | Mar 2019 | Mar 2020 | Mar 2021 | Mar 2022 | Mar 2023 | Mar 2024 | Mar 2025 | Mar 2026
+-----------------------------------------------------------------------------------------------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+---------
+Cash from Operating Activity                                                                   |   -1,365 |   -3,240 |    6,655 |  -10,031 |   -4,756 |    6,694 |   23,074 |   19,164 |   22,777 |   18,266 |    9,151 |   16,741
+Cash from Investing Activity                                                                   |   -4,778 |   -4,627 |   -9,796 |    3,914 |  -11,023 |   -8,408 |   -5,750 |   -3,585 |   -8,048 |    2,179 |  -15,479 |  -11,380
+Cash from Financing Activity                                                                   |    7,903 |    7,253 |    2,896 |    9,370 |   15,440 |    6,372 |  -15,274 |  -15,181 |  -11,572 |  -25,413 |    6,557 |   -2,156
+Net Cash Flow                                                                                  |    1,759 |     -613 |     -245 |    3,254 |     -338 |    4,658 |    2,049 |      397 |    3,156 |   -4,968 |      228 |    3,204
+Free Cash Flow                                                                                 |   -7,460 |   -7,363 |    3,834 |  -12,046 |   -8,255 |    3,394 |   22,151 |   16,124 |   18,984 |   14,056 |    5,611 |   12,272
+CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit |      10% |      -0% |      59% |     -33% |       1% |      44% |     113% |      97% |     103% |      82% |      43% |      63%

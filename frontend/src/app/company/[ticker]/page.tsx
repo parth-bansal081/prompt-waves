@@ -82,7 +82,7 @@ export default function CompanyPage() {
   const pFinal = forecast.p_final || 0.5;
   const direction = forecast.direction || 'no_edge';
 
-  const directionIcon = direction === 'likely_outperform' ? TrendingUp : direction === 'likely_underperform' ? TrendingDown : Minus;
+  const DirectionIcon = direction === 'likely_outperform' ? TrendingUp : direction === 'likely_underperform' ? TrendingDown : Minus;
 
   return (
     <div className="space-y-6">
@@ -118,7 +118,7 @@ export default function CompanyPage() {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-900">Probability Gauge</h2>
               <span className={`direction-chip ${directionClass(direction)}`}>
-                <directionIcon className="h-3 w-3 mr-1" />
+                <DirectionIcon className="h-3 w-3 mr-1" />
                 {directionLabel(direction)}
               </span>
             </div>

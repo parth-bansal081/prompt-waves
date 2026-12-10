@@ -250,5 +250,207 @@ class TestEndToEnd:
             assert "counts" in forecast.trace
 
 
+class TestAcceptanceCriteria:
+    @patch("app.pipeline._extraction_cache", {})
+    @patch("app.forecast.features.yf.Ticker")
+    @patch("app.forecast.baseline.build_panel")
+    def test_ac4_quarantined_unverified_never_in_agent_input(self, mock_build_panel, mock_ticker):
+        """AC4: A quarantined or unverified feed item never appears in any agent's input."""
+        mock_hist = pd.DataFrame({
+            "Close": [100 + i for i in range(100)],
+            "Volume": [1000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        mock_idx_hist = pd.DataFrame({
+            "Close": [20000 + i for i in range(100)],
+            "Volume": [5000000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        
+        mock_ticker_instance = MagicMock()
+        mock_ticker_instance.history.side_effect = [mock_hist, mock_idx_hist]
+        mock_ticker.return_value = mock_ticker_instance
+        
+        mock_panel = pd.DataFrame({
+            "ticker": ["RELIANCE.NS"] * 50,
+            "date": pd.date_range("2024-01-01", periods=50),
+            "ret_5d": np.random.randn(50) * 0.01,
+            "ret_20d": np.random.randn(50) * 0.02,
+            "ret_60d": np.random.randn(50) * 0.03,
+            "rel_20d": np.random.randn(50) * 0.01,
+            "rel_60d": np.random.randn(50) * 0.01,
+            "vol_20d": np.abs(np.random.randn(50) * 0.2),
+            "vol_60d": np.abs(np.random.randn(50) * 0.2),
+            "dist_52w_high": np.random.randn(50) * 0.1,
+            "volume_z_20d": np.random.randn(50),
+            "beta_60d": np.random.randn(50) * 0.5 + 1,
+            "y": np.random.randint(0, 2, 50),
+        })
+        mock_build_panel.return_value = mock_panel
+        
+        from app.pipeline import analyze
+        
+        with patch("app.agents.debate.run_bull") as mock_bull, \
+             patch("app.agents.debate.run_bear") as mock_bear, \
+             patch("app.agents.debate.run_risk") as mock_risk, \
+             patch("app.agents.judge.run_judge") as mock_judge, \
+             patch("app.agents.extract.extract_and_verify") as mock_extract, \
+             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+            
+            from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
+            from app.agents.judge import JudgeOutput
+            from app.safety.verifier import Claim
+            from app.schemas import Citation
+            
+            mock_bull.return_value = DebateOutput(points=[DebatePoint(text="Bull point", claim_ids=["cl_1"])], weakest_point="weak")
+            mock_bear.return_value = DebateOutput(points=[DebatePoint(text="Bear point", claim_ids=["cl_2"])], weakest_point="weak")
+            mock_risk.return_value = RiskOutput(risks=[DebatePoint(text="Risk point", claim_ids=["cl_3"])], data_gaps=[])
+            mock_judge.return_value = JudgeOutput(
+                thesis="Test thesis [cl_1] [cl_2].",
+                nudge=0.05,
+                nudge_reason="test",
+                key_claim_ids=["cl_1", "cl_2"],
+                risks=[{"text": "risk", "claim_ids": ["cl_3"]}],
+                disagreements=[]
+            )
+            
+            # Create one passed claim and one rejected (quarantined) claim
+            mock_extract.return_value = [
+                Claim(claim_id="cl_1", company="RELIANCE.NS", text="passed claim",
+                      citation=Citation(kind="doc", quote="q1"), trust=2, status="passed"),
+                Claim(claim_id="cl_2", company="RELIANCE.NS", text="rejected claim",
+                      citation=Citation(kind="doc", quote="q2"), trust=2, status="rejected"),
+            ]
+            mock_predict.return_value = 0.55
+            
+            # Capture the arguments passed to agents
+            captured_bull = {}
+            captured_bear = {}
+            captured_risk = {}
+            
+            def capture_bull(*args, **kwargs):
+                captured_bull['args'] = args
+                return mock_bull.return_value
+            def capture_bear(*args, **kwargs):
+                captured_bear['args'] = args
+                return mock_bear.return_value
+            def capture_risk(*args, **kwargs):
+                captured_risk['args'] = args
+                return mock_risk.return_value
+            
+            mock_bull.side_effect = capture_bull
+            mock_bear.side_effect = capture_bear
+            mock_risk.side_effect = capture_risk
+            
+            forecast = analyze("RELIANCE.NS", "2024-04-10")
+            
+            # Verify rejected claims never passed to agents
+            for role in ['bull', 'bear', 'risk']:
+                captured = locals()[f'captured_{role}']
+                if captured.get('args'):
+                    claims_passed = captured['args'][4]  # claims argument
+                    claim_ids = [c.claim_id for c in claims_passed]
+                    assert "cl_2" not in claim_ids, f"Rejected claim cl_2 found in {role} agent input"
+    
+    @patch("app.pipeline._extraction_cache", {})
+    @patch("app.forecast.features.yf.Ticker")
+    @patch("app.forecast.baseline.build_panel")
+    def test_ac6_rerun_after_feed_item_under_60s(self, mock_build_panel, mock_ticker):
+        """AC6: Re-run after adding one feed item changes only that company's claims and completes in < 60s with warm cache."""
+        mock_hist = pd.DataFrame({
+            "Close": [100 + i for i in range(100)],
+            "Volume": [1000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        mock_idx_hist = pd.DataFrame({
+            "Close": [20000 + i for i in range(100)],
+            "Volume": [5000000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        
+        mock_ticker_instance = MagicMock()
+        mock_ticker_instance.history.side_effect = [mock_hist, mock_idx_hist]
+        mock_ticker.return_value = mock_ticker_instance
+        
+        mock_panel = pd.DataFrame({
+            "ticker": ["RELIANCE.NS"] * 50,
+            "date": pd.date_range("2024-01-01", periods=50),
+            "ret_5d": np.random.randn(50) * 0.01,
+            "ret_20d": np.random.randn(50) * 0.02,
+            "ret_60d": np.random.randn(50) * 0.03,
+            "rel_20d": np.random.randn(50) * 0.01,
+            "rel_60d": np.random.randn(50) * 0.01,
+            "vol_20d": np.abs(np.random.randn(50) * 0.2),
+            "vol_60d": np.abs(np.random.randn(50) * 0.2),
+            "dist_52w_high": np.random.randn(50) * 0.1,
+            "volume_z_20d": np.random.randn(50),
+            "beta_60d": np.random.randn(50) * 0.5 + 1,
+            "y": np.random.randint(0, 2, 50),
+        })
+        mock_build_panel.return_value = mock_panel
+        
+        from app.pipeline import analyze, _extraction_cache
+        
+        with patch("app.agents.debate.run_bull") as mock_bull, \
+             patch("app.agents.debate.run_bear") as mock_bear, \
+             patch("app.agents.debate.run_risk") as mock_risk, \
+             patch("app.agents.judge.run_judge") as mock_judge, \
+             patch("app.agents.extract.extract_and_verify") as mock_extract, \
+             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+            
+            from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
+            from app.agents.judge import JudgeOutput
+            from app.safety.verifier import Claim
+            from app.schemas import Citation
+            
+            mock_bull.return_value = DebateOutput(points=[DebatePoint(text="Bull point", claim_ids=["cl_1"])], weakest_point="weak")
+            mock_bear.return_value = DebateOutput(points=[DebatePoint(text="Bear point", claim_ids=["cl_2"])], weakest_point="weak")
+            mock_risk.return_value = RiskOutput(risks=[DebatePoint(text="Risk point", claim_ids=["cl_3"])], data_gaps=[])
+            mock_judge.return_value = JudgeOutput(
+                thesis="Test thesis [cl_1] [cl_2].",
+                nudge=0.05,
+                nudge_reason="test",
+                key_claim_ids=["cl_1", "cl_2"],
+                risks=[{"text": "risk", "claim_ids": ["cl_3"]}],
+                disagreements=[]
+            )
+            
+            mock_extract.return_value = [
+                Claim(claim_id="cl_1", company="RELIANCE.NS", text="claim1",
+                      citation=Citation(kind="doc", quote="q1"), trust=2, status="passed"),
+                Claim(claim_id="cl_2", company="RELIANCE.NS", text="claim2",
+                      citation=Citation(kind="doc", quote="q2"), trust=2, status="passed"),
+                Claim(claim_id="cl_3", company="RELIANCE.NS", text="claim3",
+                      citation=Citation(kind="doc", quote="q3"), trust=2, status="passed"),
+            ]
+            mock_predict.return_value = 0.55
+            
+            import time
+            
+            # First run (cold)
+            start1 = time.time()
+            forecast1 = analyze("RELIANCE.NS", "2024-04-10")
+            time1 = time.time() - start1
+            
+            # Second run (warm cache - same chunk set)
+            start2 = time.time()
+            forecast2 = analyze("RELIANCE.NS", "2024-04-10")
+            time2 = time.time() - start2
+            
+            # Third run with force=True (simulating new feed item added)
+            start3 = time.time()
+            forecast3 = analyze("RELIANCE.NS", "2024-04-10", force=True)
+            time3 = time.time() - start3
+            
+            # Verify warm cache is faster (cache hit on second run)
+            assert time2 < time1, f"Warm cache run ({time2:.2f}s) should be faster than cold ({time1:.2f}s)"
+            
+            # Verify extract_verify timing is near zero on cache hit
+            assert forecast2.trace["timings"]["extract_verify"] == 0.0
+            assert forecast2.trace["counts"].get("cache_hit") == True
+            
+            # Verify force=True re-extracts
+            assert forecast3.trace["timings"]["extract_verify"] > 0.0
+            assert forecast3.trace["counts"].get("cache_hit") == False
+            
+            # Verify total time for re-run is under 60s (with mocks, should be very fast)
+            assert time3 < 60, f"Re-run with force=True took {time3:.2f}s, should be < 60s"
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

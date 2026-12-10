@@ -4,8 +4,8 @@ from pydantic import BaseModel
 
 from app.llm import call_json, LLMUnavailable
 from app.safety.firewall import wrap_evidence
-from app.safety.claims import RawClaim
 from app.safety.verifier import Claim
+from app.schemas import RawClaim
 
 logger = logging.getLogger(__name__)
 

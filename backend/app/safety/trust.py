@@ -59,6 +59,8 @@ def effective_trust(source_type: str, declared_type: str, url: Optional[str]) ->
       then trust 3.
     - Manual docs (filings, transcripts, etc.) are primary sources -> trust 3
       regardless of URL.
+    - If declared_type claims high trust (3) but source_type is not manual,
+      verify URL against OFFICIAL_DOMAINS. Downgrade if not on allow-list.
     - Log the downgrade as a reason ("declared official but url not on allow-list").
     
     Args:
@@ -75,12 +77,22 @@ def effective_trust(source_type: str, declared_type: str, url: Optional[str]) ->
     if source_type == "manual":
         return 3
     
-    # If source is live_feed or social and declares high-trust type, check URL
-    if source_type in ("live_feed", "social") and declared_type in TRUST and TRUST[declared_type] > base_trust:
+    # If declared_type claims high trust (3) but source_type is not manual,
+    # verify URL against OFFICIAL_DOMAINS
+    declared_trust = TRUST.get(declared_type, 1)
+    if declared_trust >= 3 and source_type != "manual":
         host = _extract_host(url)
         if _is_official_domain(host):
-            return TRUST[declared_type]
-        # Downgrade: declared official but URL not on allow-list
+            return declared_trust
+        # Downgrade: declared high-trust type but URL not on allow-list
+        return base_trust
+    
+    # If source is live_feed or social and declares higher trust, check URL
+    if source_type in ("live_feed", "social") and declared_trust > base_trust:
+        host = _extract_host(url)
+        if _is_official_domain(host):
+            return declared_trust
+        # Downgrade: declared higher trust but URL not on allow-list
         return base_trust
     
     return base_trust

@@ -1,0 +1,133 @@
+{
+  "tool": "market_turnover",
+  "retrieved_at": "2026-12-10T13:44:29+05:30",
+  "identifier": "MARKET_TURNOVER",
+  "arguments": {},
+  "data": {
+    "data": [
+      {
+        "name": "Equities",
+        "yesterday": {
+          "volume": 3528797247,
+          "value": 1107796241968.77,
+          "openInterest": 0
+        },
+        "today": {}
+      },
+      {
+        "name": "Index Futures",
+        "yesterday": {
+          "volume": 517918,
+          "value": 338421968957.5,
+          "openInterest": 826435
+        },
+        "today": {}
+      },
+      {
+        "name": "Index Options",
+        "yesterday": {
+          "volume": 726501989,
+          "value": 564435751639,
+          "openInterest": 29446385
+        },
+        "today": {}
+      },
+      {
+        "name": "Stock Futures",
+        "yesterday": {
+          "volume": 1932799,
+          "value": 1198597969685.54,
+          "openInterest": 6404871
+        },
+        "today": {}
+      },
+      {
+        "name": "Stock Options",
+        "yesterday": {
+          "volume": 9441000,
+          "value": 91687693216.2,
+          "openInterest": 5172847
+        },
+        "today": {}
+      },
+      {
+        "name": "Currency Futures",
+        "yesterday": {
+          "volume": 238056,
+          "value": 20194185112.3,
+          "openInterest": 3877057
+        },
+        "today": {}
+      },
+      {
+        "name": "Currency Options",
+        "yesterday": {
+          "volume": 6442,
+          "value": 527605,
+          "openInterest": 97448
+        },
+        "today": {}
+      },
+      {
+        "name": "Commodity Futures",
+        "yesterday": {
+          "volume": 3,
+          "value": 3397300,
+          "openInterest": 32
+        },
+        "today": {}
+      },
+      {
+        "name": "Commodity Options",
+        "yesterday": {
+          "volume": 52793,
+          "value": 161457485,
+          "openInterest": 1246
+        },
+        "today": {}
+      },
+      {
+        "name": "Interest Rate Futures",
+        "yesterday": {
+          "volume": 150,
+          "value": 30495000,
+          "openInterest": 55828
+        },
+        "today": {}
+      },
+      {
+        "name": "Interest Rate Options",
+        "yesterday": {
+          "volume": 0,
+          "value": 0,
+          "openInterest": 0
+        },
+        "today": {}
+      },
+      {
+        "name": null,
+        "yesterday": {
+          "volume": 0,
+          "value": 3688914932.47,
+          "openInterest": 0
+        },
+        "today": {}
+      },
+      {
+        "name": "Total",
+        "yesterday": {
+          "volume": 4267488397,
+          "value": 3325018602901.7803,
+          "openInterest": 45882149
+        },
+        "today": {
+          "volume": null,
+          "value": null,
+          "oivalue": null,
+          "noOfTrades": null,
+          "date": ""
+        }
+      }
+    ]
+  }
+}

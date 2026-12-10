@@ -67,7 +67,7 @@ export function trustClass(trust: number): string {
 }
 
 export function confidenceLabel(label: string | null | undefined): string {
-  return label?.charAt(0).toUpperCase() + label?.slice(1) || 'Low';
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Low';
 }
 
 export function confidenceClass(label: string | null | undefined): string {

@@ -1,0 +1,36 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "BAJFINANCE",
+  "arguments": {
+    "symbol": "BAJFINANCE"
+  },
+  "fetched_at": "2026-12-10T13:28:12+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "BAJFINANCE",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "Bajaj Finance Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "false",
+    "tempSuspendedSeries": [
+      "N1",
+      "W1"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE296A01032",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "BAJFINANCE",
+    "casFlag": "false"
+  }
+}

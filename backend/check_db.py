@@ -1,0 +1,11 @@
+import sqlite3
+conn = sqlite3.connect('data/snapshot.db')
+cursor = conn.cursor()
+cursor.execute('SELECT name FROM sqlite_master WHERE type="table"')
+tables = cursor.fetchall()
+print('Tables:', tables)
+cursor.execute('SELECT COUNT(*) FROM documents')
+print('Documents:', cursor.fetchone()[0])
+cursor.execute('SELECT COUNT(*) FROM chunks')
+print('Chunks:', cursor.fetchone()[0])
+conn.close()

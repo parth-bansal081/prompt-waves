@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, TrendingUp, TrendingDown, Minus, CheckCircle, AlertTriangle, Shield, Zap } from 'lucide-react';
+import { Building2, TrendingUp, TrendingDown, Minus, CheckCircle, AlertTriangle, Shield, Zap, BarChart2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatPercent, directionLabel, directionClass, confidenceLabel, confidenceClass, trustLabel, trustClass, getSectorColor } from '@/lib/utils';
 

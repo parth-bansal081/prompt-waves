@@ -1,0 +1,35 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "SUNPHARMA",
+  "arguments": {
+    "symbol": "SUNPHARMA"
+  },
+  "fetched_at": "2026-12-10T13:37:50+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "SUNPHARMA",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "Sun Pharmaceutical Industries Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [
+      "P1"
+    ],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE044A01036",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "SUNPHARMA",
+    "casFlag": "false"
+  }
+}

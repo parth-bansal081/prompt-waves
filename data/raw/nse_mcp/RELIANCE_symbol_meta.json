@@ -1,0 +1,33 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "RELIANCE",
+  "arguments": {
+    "symbol": "RELIANCE"
+  },
+  "fetched_at": "2026-12-10T13:28:15+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "RELIANCE",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "Reliance Industries Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE002A01018",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "RELIANCE",
+    "casFlag": "false"
+  }
+}

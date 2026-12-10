@@ -1,0 +1,33 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "TCS",
+  "arguments": {
+    "symbol": "TCS"
+  },
+  "fetched_at": "2026-12-10T13:28:16+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "TCS",
+    "activeSeries": [
+      "EQ",
+      "T0"
+    ],
+    "companyName": "Tata Consultancy Services Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "false",
+    "tempSuspendedSeries": [],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE467B01029",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "TCS",
+    "casFlag": "false"
+  }
+}

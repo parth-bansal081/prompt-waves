@@ -10,8 +10,8 @@ from app.db import (
 from app.ingest.chunker import chunk_text
 from app.ingest.entities import tag_companies
 from app.safety.firewall import scan_document, scan_chunk, scan_text
-from app.safety.manipulation import judge_feed_item
-from app.safety.verifier import verify_claim
+from app.safety.manipulation import assess_manipulation, verdict_for_severe_claim
+from app.safety.verifier import verify_claims
 from app.llm import call_json, LLMUnavailable
 from app.pipeline import analyze
 from app.portfolio.construct import build_portfolio, validate_portfolio
@@ -183,9 +183,9 @@ def handle_event(
     
     steps.append("Firewall: Clean")
     
-    # 3. Manipulation detector - use judge_feed_item for manipulation check
+    # 3. Manipulation detector
     injection_scan = scan_text(text, use_llm=True, bulk=False)
-    if injection_scan.flagged:
+    if injection_scan.get("flagged"):
         steps.append("Manipulation detector: Flagged")
         return ShockResult(
             event_type="manipulation",

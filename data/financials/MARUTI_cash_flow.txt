@@ -1,0 +1,16 @@
+Company: Maruti Suzuki India Limited (MARUTI)
+Document Type: Cash Flow Statement (Consolidated)
+Source Type: financials (Trust Tier 2)
+Units: INR Crores (unless % or ratio)
+Source URL: https://www.screener.in/company/MARUTI/consolidated/#cash-flow
+Fetched At: 2026-12-10T13:42:00+05:30
+========================================================================
+
+                                                                                               | Mar 2015 | Mar 2016 | Mar 2017 | Mar 2018 | Mar 2019 | Mar 2020 | Mar 2021 | Mar 2022 | Mar 2023 | Mar 2024 | Mar 2025 | Mar 2026
+-----------------------------------------------------------------------------------------------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+----------+---------
+Cash from Operating Activity                                                                   |    6,449 |    8,482 |   10,282 |   11,788 |    6,601 |    3,496 |    8,856 |    1,840 |   10,815 |   16,801 |   16,180 |   19,100
+Cash from Investing Activity                                                                   |   -4,491 |   -7,230 |   -9,173 |   -8,302 |   -3,540 |     -557 |   -7,291 |     -239 |   -8,820 |  -11,865 |  -14,500 |  -14,734
+Cash from Financing Activity                                                                   |   -2,004 |   -1,237 |   -1,129 |   -3,436 |   -2,948 |   -3,104 |   -1,545 |   -1,607 |   -1,214 |   -4,062 |   -4,155 |   -4,484
+Net Cash Flow                                                                                  |      -45 |       16 |      -20 |       50 |      113 |     -165 |       20 |       -6 |      780 |      874 |   -2,475 |     -118
+Free Cash Flow                                                                                 |    3,408 |    6,026 |    6,907 |    7,903 |    1,899 |       96 |    6,528 |   -1,483 |    2,858 |    7,646 |    5,601 |    8,754
+CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit |     109% |     115% |     121% |     122% |      88% |      67% |     182% |      52% |     100% |     110% |      99% |     109%

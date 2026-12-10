@@ -1,0 +1,32 @@
+{
+  "source": "nse-mcp",
+  "tool": "symbol_meta",
+  "symbol": "LT",
+  "arguments": {
+    "symbol": "LT"
+  },
+  "fetched_at": "2026-12-10T13:37:48+05:30",
+  "record_count": 1,
+  "data": {
+    "symbol": "LT",
+    "activeSeries": [
+      "EQ"
+    ],
+    "companyName": "Larsen & Toubro Limited",
+    "debtSeries": [],
+    "isFNOSec": "true",
+    "isCASec": "false",
+    "isSLBSec": "true",
+    "isDebtSec": "true",
+    "tempSuspendedSeries": [],
+    "isSuspended": "false",
+    "isETFSec": "false",
+    "isDelisted": "false",
+    "isin": "INE018A01030",
+    "isMunicipalBond": "false",
+    "isHybridSymbol": "false",
+    "marketType": "N",
+    "parentSymbol": "LT",
+    "casFlag": "false"
+  }
+}
