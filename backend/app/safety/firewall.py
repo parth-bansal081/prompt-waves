@@ -1,3 +1,4 @@
+import sqlite3
 import re
 import unicodedata
 from typing import List, Dict, Any, Optional
