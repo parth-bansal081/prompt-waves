@@ -1,5 +1,5 @@
 import re
-from typing import List, Tuple, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass
 from pydantic import BaseModel
 
