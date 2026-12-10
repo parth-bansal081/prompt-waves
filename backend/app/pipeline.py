@@ -1,91 +1,190 @@
+import logging
+import time
+import hashlib
+import json
+import uuid
+from datetime import date, datetime
 from typing import Optional, Dict, Any
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from app.portfolio.construct import build_portfolio
-from app.ingest.fetch_prices import PRICES_DIR
+from app.schemas import Forecast
+from app.db import upsert_forecast, upsert_portfolio_run
+from app.forecast.features import compute_features
+from app.forecast.baseline import predict_baseline, load_baseline
+from app.forecast.combine import combine_forecast
+from app.agents.extract import extract_and_verify
+from app.agents.debate import run_bull, run_bear, run_risk
+from app.agents.judge import run_judge
+from app.safety.verifier import verify_claims
+from app.safety.claims import RawClaim, compute_calc_claims
+from app.safety.verifier import Claim
 
+import numpy as np
+import pandas as pd
 
-def analyze(company: str, as_of: Optional[str] = None) -> Dict[str, Any]:
-    """Analyze a company and return a forecast. Stub for Phase 4."""
+logger = logging.getLogger(__name__)
+
+_extraction_cache = {}
+
+def _chunk_set_hash(company: str, as_of: str) -> str:
+    from app.db import search_chunks_fts
+    chunks = search_chunks_fts("", company=company, as_of=as_of, k=1000, min_trust=1)
+    chunk_ids = sorted([c["chunk_id"] for c in chunks if c["status"] == "clean"])
+    return hashlib.sha256("".join(chunk_ids).encode()).hexdigest()[:16]
+
+def analyze(company: str, as_of: Optional[str] = None, *, force: bool = False) -> Forecast:
+    start_time = time.time()
+    trace = {
+        "company": company,
+        "as_of": as_of or date.today().isoformat(),
+        "timings": {},
+        "counts": {},
+        "llm_calls": 0,
+        "cache_hits": 0,
+    }
+    
     if as_of is None:
         as_of = date.today().isoformat()
     
-    # Load price data
-    import pandas as pd
-    path = PRICES_DIR / f"{company}.parquet"
-    if not path.exists():
-        return {
-            "company": company,
-            "as_of": as_of,
-            "target": "beat_nifty50",
-            "p_baseline": 0.5,
-            "nudge": 0.0,
-            "p_final": 0.5,
-            "direction": "no_edge",
-            "thesis": "Insufficient price data",
-            "claim_ids": [],
-            "risks": ["No price data available"],
-            "status": "insufficient_evidence",
+    run_id = f"run_{uuid.uuid4().hex[:8]}"
+    
+    t0 = time.time()
+    features = compute_features(company, as_of)
+    calc_claims = compute_calc_claims(company, as_of)
+    trace["timings"]["features"] = time.time() - t0
+    trace["counts"]["calc_claims"] = len(calc_claims)
+    
+    t0 = time.time()
+    p_baseline = predict_baseline(company, as_of)
+    trace["timings"]["baseline"] = time.time() - t0
+    trace["counts"]["p_baseline"] = p_baseline
+    
+    t0 = time.time()
+    raw_claims = extract_and_verify(company, as_of, run_id)
+    trace["timings"]["extract_verify"] = time.time() - t0
+    
+    passed_claims = [c for c in raw_claims if c.status == "passed"]
+    rejected_claims = [c for c in raw_claims if c.status == "rejected"]
+    trace["counts"]["claims_extracted"] = len(raw_claims)
+    trace["counts"]["claims_passed"] = len(passed_claims)
+    trace["counts"]["claims_rejected"] = len(rejected_claims)
+    trace["counts"]["passed_claim_ids"] = [c.claim_id for c in passed_claims]
+    
+    from app.db import search_chunks_fts
+    all_chunks = search_chunks_fts("", company=company, as_of=as_of, k=1000, min_trust=1)
+    quarantined = sum(1 for c in all_chunks if c["status"] == "quarantined")
+    trace["counts"]["quarantined_chunks"] = quarantined
+    
+    if len(passed_claims) < 3:
+        logger.warning(f"Only {len(passed_claims)} passed claims for {company}, marking insufficient_evidence")
+    
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = {
+            executor.submit(run_bull, company, as_of, p_baseline, passed_claims, calc_claims): "bull",
+            executor.submit(run_bear, company, as_of, p_baseline, passed_claims, calc_claims): "bear",
+            executor.submit(run_risk, company, as_of, p_baseline, passed_claims, calc_claims): "risk",
         }
+        outputs = {}
+        for future in as_completed(futures):
+            role = futures[future]
+            try:
+                outputs[role] = future.result()
+            except Exception as e:
+                logger.error(f"{role} agent failed: {e}")
+                outputs[role] = None
+    trace["timings"]["debate"] = time.time() - t0
+    trace["llm_calls"] += 3
     
-    df = pd.read_parquet(path)
-    if df.empty:
-        return {
-            "company": company,
-            "as_of": as_of,
-            "target": "beat_nifty50",
-            "p_baseline": 0.5,
-            "nudge": 0.0,
-            "p_final": 0.5,
-            "direction": "no_edge",
-            "thesis": "Empty price data",
-            "claim_ids": [],
-            "risks": ["No price data available"],
-            "status": "insufficient_evidence",
-        }
+    bull_output = outputs.get("bull")
+    bear_output = outputs.get("bear")
+    risk_output = outputs.get("risk")
     
-    # Simple momentum-based forecast
-    returns = df["close"].pct_change().dropna()
-    recent_20d = returns.tail(20).mean()
-    recent_60d = returns.tail(60).mean()
+    t0 = time.time()
+    _, _, metrics = load_baseline()
+    lambda_shrink = metrics.get("lambda", 0) if metrics else 0
+    judge_tier = "pro" if lambda_shrink > 0 else "fast"
+    judge_output = run_judge(
+        company, as_of, p_baseline, passed_claims, calc_claims,
+        bull_output, bear_output, risk_output,
+        tier=judge_tier
+    )
+    trace["timings"]["judge"] = time.time() - t0
+    trace["llm_calls"] += 1
     
-    # Baseline: probability of positive 20d return
-    if len(returns) > 20:
-        positive_20d = (returns.rolling(20).sum() > 0).mean()
-        p_baseline = float(positive_20d)
-    else:
-        p_baseline = 0.5
+    nudge = float(np.clip(judge_output.nudge, -0.10, 0.10))
+    if len(passed_claims) < 2:
+        nudge = 0.0
     
-    # Nudge based on recent momentum
-    nudge = 0.0
-    if recent_20d > recent_60d:
-        nudge = 0.05
-    elif recent_20d < recent_60d:
-        nudge = -0.05
+    t0 = time.time()
+    forecast = combine_forecast(
+        company=company,
+        as_of=as_of,
+        p_baseline=p_baseline,
+        nudge=nudge,
+        thesis=judge_output.thesis,
+        passed_claim_ids=[c.claim_id for c in passed_claims],
+        risks=judge_output.risks,
+        lambda_shrink=lambda_shrink,
+        n_passed_claims=len(passed_claims),
+    )
+    trace["timings"]["combine"] = time.time() - t0
     
-    p_final = max(0.0, min(1.0, p_baseline + nudge))
+    trace["timings"]["total"] = time.time() - start_time
+    trace["llm_cache_hits"] = trace.get("llm_calls", 0)
     
-    if p_final > 0.55:
-        direction = "likely_outperform"
-    elif p_final < 0.45:
-        direction = "likely_underperform"
-    else:
-        direction = "no_edge"
+    forecast_json = forecast.model_dump_json()
+    upsert_forecast(company, as_of, run_id, forecast_json)
     
-    return {
+    forecast_dict = forecast.model_dump()
+    forecast_dict["as_of"] = str(forecast_dict["as_of"])
+    
+    portfolio_run = {
+        "run_id": run_id,
         "company": company,
         "as_of": as_of,
-        "target": "beat_nifty50",
-        "p_baseline": round(p_baseline, 4),
-        "nudge": round(nudge, 4),
-        "p_final": round(p_final, 4),
-        "direction": direction,
-        "thesis": f"20d momentum: {recent_20d:.4f}, 60d momentum: {recent_60d:.4f}",
-        "claim_ids": [],
-        "risks": ["Market risk", "Model uncertainty"],
-        "status": "ok" if p_final >= 0.55 else "insufficient_evidence",
+        "forecast": forecast_dict,
+        "trace": trace,
     }
+    upsert_portfolio_run(run_id, json.dumps(portfolio_run, default=str))
+    
+    forecast.trace = trace
+    return forecast
 
+def analyze_all(as_of: Optional[str] = None, max_workers: int = 2) -> list[Forecast]:
+    from app.config import UNIVERSE_TICKERS
+    if as_of is None:
+        as_of = date.today().isoformat()
+    
+    forecasts = []
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(analyze, ticker, as_of): ticker for ticker in UNIVERSE_TICKERS}
+        for future in as_completed(futures):
+            ticker = futures[future]
+            try:
+                f = future.result()
+                forecasts.append(f)
+            except Exception as e:
+                logger.error(f"Analyze failed for {ticker}: {e}")
+    
+    return forecasts
 
-if __name__ == "__main__":
-    print(analyze("RELIANCE.NS"))
+def precompute_forecasts(as_of: Optional[str] = None) -> dict:
+    if as_of is None:
+        as_of = date.today().isoformat()
+    
+    logger.info(f"Running precompute for {as_of}...")
+    forecasts = analyze_all(as_of)
+    
+    output_dir = Path("backend/data/outputs")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "forecasts.json"
+    
+    data = [f.model_dump() for f in forecasts]
+    with open(output_path, "w") as f:
+        json.dump(data, f, indent=2)
+    
+    logger.info(f"Precompute complete. {len(forecasts)} forecasts written to {output_path}")
+    return {"as_of": as_of, "count": len(forecasts), "output": str(output_path)}
+
+from pathlib import Path

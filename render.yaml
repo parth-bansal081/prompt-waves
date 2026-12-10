@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: promptwaves-backend
+    runtime: python
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL_FAST
+        value: gemini-2.5-flash
+      - key: GEMINI_MODEL_PRO
+        value: gemini-2.5-pro
+      - key: LOCAL_LLM_ENABLED
+        value: "false"
+      - key: LLM_PRIMARY
+        value: gemini
+      - key: ALLOWED_ORIGINS
+        value: "https://promptwaves.vercel.app"
+      - key: PYTHONPATH
+        value: /opt/render/project/src/backend
+    disk:
+      name: data
+      mountPath: /opt/render/project/src/backend/data
+      sizeGB: 1
+    healthCheckPath: /api/health
+    autoDeploy: true

@@ -1,0 +1,254 @@
+import pytest
+import numpy as np
+import pandas as pd
+from unittest.mock import patch, MagicMock
+from datetime import date, timedelta
+
+from app.forecast.features import compute_features, build_panel
+from app.safety.claims import compute_calc_claims
+from app.forecast.baseline import train_baseline, predict_baseline, load_baseline, _choose_lambda
+from app.forecast.combine import combine_forecast, _validate_thesis
+from app.forecast.backtest import run_backtest
+from app.schemas import Forecast
+from app.safety.claims import Claim as VerifiedClaim, RawClaim, Citation
+
+
+class TestFeatures:
+    @patch("app.forecast.features.yf.Ticker")
+    def test_compute_features_returns_expected_keys(self, mock_ticker):
+        mock_hist = pd.DataFrame({
+            "Close": [100 + i for i in range(100)],
+            "Volume": [1000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        mock_idx_hist = pd.DataFrame({
+            "Close": [20000 + i for i in range(100)],
+            "Volume": [5000000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        
+        mock_ticker_instance = MagicMock()
+        mock_ticker_instance.history.side_effect = [mock_hist, mock_idx_hist]
+        mock_ticker.return_value = mock_ticker_instance
+        
+        features = compute_features("RELIANCE.NS", "2024-04-10")
+        
+        expected_keys = ["ret_5d", "ret_20d", "ret_60d", "rel_20d", "rel_60d",
+                         "vol_20d", "vol_60d", "dist_52w_high", "volume_z_20d", "beta_60d"]
+        for key in expected_keys:
+            assert key in features, f"Missing key: {key}"
+    
+    @patch("app.forecast.features.yf.Ticker")
+    def test_compute_calc_claims_structure(self, mock_ticker):
+        mock_hist = pd.DataFrame({
+            "Close": [100 + i for i in range(100)],
+            "Volume": [1000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        mock_idx_hist = pd.DataFrame({
+            "Close": [20000 + i for i in range(100)],
+            "Volume": [5000000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        
+        mock_ticker_instance = MagicMock()
+        mock_ticker_instance.history.side_effect = [mock_hist, mock_idx_hist]
+        mock_ticker.return_value = mock_ticker_instance
+        
+        claims = compute_calc_claims("RELIANCE.NS", "2024-04-10")
+        
+        assert len(claims) >= 3
+        for claim in claims:
+            assert isinstance(claim, RawClaim)
+            assert claim.citation is not None
+            assert claim.citation.kind == "calc"
+            assert claim.citation.table == "prices:RELIANCE.NS"
+
+
+class TestCombine:
+    def test_validate_thesis_keeps_valid_claim_ids(self):
+        passed_ids = {"cl_RELIANCE_NS_1", "cl_RELIANCE_NS_2", "cl_RELIANCE_NS_calc_ret20"}
+        thesis = "Revenue is growing [cl_RELIANCE_NS_1]. Margins improved [cl_RELIANCE_NS_2]. Fake claim [cl_FAKE]."
+        
+        clean, dropped = _validate_thesis(thesis, passed_ids)
+        
+        assert "Revenue is growing" in clean
+        assert "Margins improved" in clean
+        assert "Fake claim" not in clean
+        assert len(dropped) == 1
+    
+    def test_validate_thesis_empty_returns_empty(self):
+        passed_ids = {"cl_1"}
+        thesis = "No valid claims here [cl_INVALID]."
+        
+        clean, dropped = _validate_thesis(thesis, passed_ids)
+        
+        assert clean == ""
+        assert len(dropped) == 1
+    
+    def test_combine_clips_p_final(self):
+        citation = Citation(kind="doc", doc_id="d1", chunk_id="c1", quote="test")
+        passed_claim = VerifiedClaim(
+            claim_id="cl_1", company="RELIANCE.NS", text="test",
+            citation=citation, trust=2, status="passed"
+        )
+        
+        forecast = combine_forecast(
+            company="RELIANCE.NS",
+            as_of="2024-04-10",
+            p_baseline=0.50,
+            nudge=0.50,
+            thesis="Test [cl_1].",
+            passed_claim_ids=["cl_1"],
+            risks=[],
+            lambda_shrink=1.0,
+            n_passed_claims=3,
+        )
+        
+        assert forecast.p_final <= 0.85
+        assert forecast.p_final >= 0.15
+    
+    def test_combine_direction_thresholds(self):
+        citation = Citation(kind="doc", doc_id="d1", chunk_id="c1", quote="test")
+        
+        f1 = combine_forecast("RELIANCE.NS", "2024-04-10", 0.60, 0.05, "Test [cl_1].", ["cl_1"], [], 1.0, 3)
+        assert f1.direction == "likely_outperform"
+        
+        f2 = combine_forecast("RELIANCE.NS", "2024-04-10", 0.40, -0.05, "Test [cl_1].", ["cl_1"], [], 1.0, 3)
+        assert f2.direction == "likely_underperform"
+        
+        f3 = combine_forecast("RELIANCE.NS", "2024-04-10", 0.50, 0.0, "Test [cl_1].", ["cl_1"], [], 1.0, 3)
+        assert f3.direction == "no_edge"
+    
+    def test_combine_insufficient_evidence_forces_nudge_zero(self):
+        forecast = combine_forecast(
+            company="RELIANCE.NS",
+            as_of="2024-04-10",
+            p_baseline=0.60,
+            nudge=0.20,
+            thesis="Test [cl_1].",
+            passed_claim_ids=["cl_1", "cl_2"],
+            risks=[],
+            lambda_shrink=1.0,
+            n_passed_claims=2,
+        )
+        
+        assert forecast.nudge == 0.0
+        assert forecast.status == "insufficient_evidence"
+    
+    def test_combine_clips_nudge_to_10bps(self):
+        citation = Citation(kind="doc", doc_id="d1", chunk_id="c1", quote="test")
+        
+        forecast = combine_forecast(
+            company="RELIANCE.NS",
+            as_of="2024-04-10",
+            p_baseline=0.50,
+            nudge=0.50,
+            thesis="Test [cl_1] [cl_2] [cl_3].",
+            passed_claim_ids=["cl_1", "cl_2", "cl_3"],
+            risks=[],
+            lambda_shrink=1.0,
+            n_passed_claims=3,
+        )
+        
+        assert abs(forecast.nudge) <= 0.10
+
+
+class TestBaseline:
+    def test_choose_lambda_zero_when_model_weak(self):
+        val_metrics = {
+            "brier": 0.25,
+            "brier_base_rate": 0.24,
+            "brier_half": 0.25,
+        }
+        lam = _choose_lambda(val_metrics)
+        assert lam == 0
+    
+    def test_choose_lambda_positive_when_model_strong(self):
+        val_metrics = {
+            "brier": 0.20,
+            "brier_base_rate": 0.25,
+            "brier_half": 0.25,
+        }
+        lam = _choose_lambda(val_metrics)
+        assert lam > 0
+
+
+class TestEndToEnd:
+    @patch("app.forecast.features.yf.Ticker")
+    @patch("app.forecast.baseline.build_panel")
+    def test_analyze_returns_forecast(self, mock_build_panel, mock_ticker):
+        mock_hist = pd.DataFrame({
+            "Close": [100 + i for i in range(100)],
+            "Volume": [1000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        mock_idx_hist = pd.DataFrame({
+            "Close": [20000 + i for i in range(100)],
+            "Volume": [5000000] * 100
+        }, index=pd.date_range("2024-01-01", periods=100))
+        
+        mock_ticker_instance = MagicMock()
+        mock_ticker_instance.history.side_effect = [mock_hist, mock_idx_hist]
+        mock_ticker.return_value = mock_ticker_instance
+        
+        mock_panel = pd.DataFrame({
+            "ticker": ["RELIANCE.NS"] * 50,
+            "date": pd.date_range("2024-01-01", periods=50),
+            "ret_5d": np.random.randn(50) * 0.01,
+            "ret_20d": np.random.randn(50) * 0.02,
+            "ret_60d": np.random.randn(50) * 0.03,
+            "rel_20d": np.random.randn(50) * 0.01,
+            "rel_60d": np.random.randn(50) * 0.01,
+            "vol_20d": np.abs(np.random.randn(50) * 0.2),
+            "vol_60d": np.abs(np.random.randn(50) * 0.2),
+            "dist_52w_high": np.random.randn(50) * 0.1,
+            "volume_z_20d": np.random.randn(50),
+            "beta_60d": np.random.randn(50) * 0.5 + 1,
+            "y": np.random.randint(0, 2, 50),
+        })
+        mock_build_panel.return_value = mock_panel
+        
+        from app.pipeline import analyze
+        
+        with patch("app.agents.debate.run_bull") as mock_bull, \
+             patch("app.agents.debate.run_bear") as mock_bear, \
+             patch("app.agents.debate.run_risk") as mock_risk, \
+             patch("app.agents.judge.run_judge") as mock_judge, \
+             patch("app.agents.extract.extract_and_verify") as mock_extract, \
+             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+            
+            from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
+            from app.agents.judge import JudgeOutput
+            from app.safety.verifier import Claim
+            from app.schemas import Citation
+            
+            mock_bull.return_value = DebateOutput(points=[DebatePoint(text="Bull point", claim_ids=["cl_1"])], weakest_point="weak")
+            mock_bear.return_value = DebateOutput(points=[DebatePoint(text="Bear point", claim_ids=["cl_2"])], weakest_point="weak")
+            mock_risk.return_value = RiskOutput(risks=[DebatePoint(text="Risk point", claim_ids=["cl_3"])], data_gaps=[])
+            mock_judge.return_value = JudgeOutput(
+                thesis="Test thesis [cl_1] [cl_2].",
+                nudge=0.05,
+                nudge_reason="test",
+                key_claim_ids=["cl_1", "cl_2"],
+                risks=[{"text": "risk", "claim_ids": ["cl_3"]}],
+                disagreements=[]
+            )
+            
+            mock_extract.return_value = [
+                Claim(claim_id="cl_1", company="RELIANCE.NS", text="claim1",
+                      citation=Citation(kind="doc", quote="q1"), trust=2, status="passed"),
+                Claim(claim_id="cl_2", company="RELIANCE.NS", text="claim2",
+                      citation=Citation(kind="doc", quote="q2"), trust=2, status="passed"),
+                Claim(claim_id="cl_3", company="RELIANCE.NS", text="claim3",
+                      citation=Citation(kind="doc", quote="q3"), trust=2, status="passed"),
+            ]
+            mock_predict.return_value = 0.55
+            
+            forecast = analyze("RELIANCE.NS", "2024-04-10")
+            
+            assert isinstance(forecast, Forecast)
+            assert 0.15 <= forecast.p_final <= 0.85
+            assert forecast.direction in ["likely_outperform", "likely_underperform", "no_edge"]
+            assert forecast.trace is not None
+            assert "timings" in forecast.trace
+            assert "counts" in forecast.trace
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

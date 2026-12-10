@@ -1,7 +1,9 @@
 import logging
-from datetime import date
-from typing import Optional
+from datetime import date, timedelta
+from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
+
+from app.forecast.features import compute_features
 
 logger = logging.getLogger(__name__)
 
@@ -28,10 +30,11 @@ class Claim(BaseModel):
     reject_reason: Optional[str] = None
 
 class RawClaim(BaseModel):
+    claim_id: str
+    company: str
     claim: str
-    chunk_id: Optional[str] = None
+    citation: Citation
     quote: Optional[str] = None
-    citation: Optional[Citation] = None
 
 class ExtractedClaim(BaseModel):
     claim: str
@@ -90,6 +93,9 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
             char_count += len(chunk["text"])
         unique_chunks = truncated
 
+    if not unique_chunks:
+        return []
+
     evidence = wrap_evidence(unique_chunks)
 
     system = (
@@ -117,10 +123,11 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
                 quote=ec.quote
             ) if chunk else None
             raw_claims.append(RawClaim(
+                claim_id=f"cl_{company}_{len(raw_claims)}",
+                company=company,
                 claim=ec.claim,
-                chunk_id=ec.chunk_id,
-                quote=ec.quote,
-                citation=citation
+                citation=citation,
+                quote=ec.quote
             ))
         return raw_claims
     except LLMUnavailable:
@@ -129,3 +136,192 @@ def extract_claims(company: str, as_of: str) -> list[RawClaim]:
     except Exception as e:
         logger.error(f"Claim extraction error: {e}")
         return []
+
+
+def compute_calc_claims(company: str, as_of: str) -> list[RawClaim]:
+    """Generate calc claims from features with calc citations."""
+    from app.forecast.features import compute_features
+    features = compute_features(company, as_of)
+    claims = []
+    
+    if features.get("ret_20d") is not None and features.get("rel_20d") is not None:
+        ret_20d = features["ret_20d"]
+        rel_20d = features["rel_20d"]
+        claims.append(RawClaim(
+            claim_id=f"cl_{company}_calc_ret20",
+            company=company,
+            claim=f"{company} 20-day return: {ret_20d:+.2%} vs Nifty 50 {rel_20d:+.2%} relative",
+            citation=Citation(
+                kind="calc",
+                table=f"prices:{company}",
+                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                date_to=as_of,
+                formula="ret_20d_vs_nifty",
+                value=rel_20d
+            )
+        ))
+    
+    if features.get("ret_60d") is not None and features.get("rel_60d") is not None:
+        ret_60d = features["ret_60d"]
+        rel_60d = features["rel_60d"]
+        claims.append(RawClaim(
+            claim_id=f"cl_{company}_calc_ret60",
+            company=company,
+            claim=f"{company} 60-day return: {ret_60d:+.2%} vs Nifty 50 {rel_60d:+.2%} relative",
+            citation=Citation(
+                kind="calc",
+                table=f"prices:{company}",
+                date_from=(date.fromisoformat(as_of) - timedelta(days=60)).isoformat(),
+                date_to=as_of,
+                formula="ret_60d_vs_nifty",
+                value=rel_60d
+            )
+        ))
+    
+    if features.get("vol_20d") is not None:
+        vol = features["vol_20d"]
+        claims.append(RawClaim(
+            claim_id=f"cl_{company}_calc_vol20",
+            company=company,
+            claim=f"{company} 20-day annualized volatility: {vol:.2%}",
+            citation=Citation(
+                kind="calc",
+                table=f"prices:{company}",
+                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                date_to=as_of,
+                formula="vol_20d",
+                value=vol
+            )
+        ))
+    
+    if features.get("dist_52w_high") is not None:
+        dist = features["dist_52w_high"]
+        claims.append(RawClaim(
+            claim_id=f"cl_{company}_calc_52w",
+            company=company,
+            claim=f"{company} distance from 52-week high: {dist:+.2%}",
+            citation=Citation(
+                kind="calc",
+                table=f"prices:{company}",
+                date_from=(date.fromisoformat(as_of) - timedelta(days=252)).isoformat(),
+                date_to=as_of,
+                formula="dist_52w_high",
+                value=dist
+            )
+        ))
+    
+    if features.get("volume_z_20d") is not None:
+        vz = features["volume_z_20d"]
+        claims.append(RawClaim(
+            claim_id=f"cl_{company}_calc_volz",
+            company=company,
+            claim=f"{company} volume z-score (20d): {vz:+.2f}",
+            citation=Citation(
+                kind="calc",
+                table=f"prices:{company}",
+                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                date_to=as_of,
+                formula="volume_z_20d",
+                value=vz
+            )
+        ))
+    
+    return claims
+
+
+# Alias for backward compatibility
+def generate_calc_claims(company: str, features: Dict[str, Any], as_of: str) -> list:
+    """Alias for backward compatibility with test."""
+    # The test passes features dict directly, so we need to handle both signatures
+    if isinstance(features, str):
+        # Called as compute_calc_claims(company, as_of)
+        return compute_calc_claims(company, features)
+    else:
+        # Called as generate_calc_claims(company, features, as_of)
+        # We need to convert features dict to claims
+        from datetime import date, timedelta
+        claims = []
+        
+        if features.get("ret_20d") is not None and features.get("rel_20d") is not None:
+            ret_20d = features["ret_20d"]
+            rel_20d = features["rel_20d"]
+            claims.append(RawClaim(
+                claim_id=f"cl_{company}_calc_ret20",
+                company=company,
+                claim=f"{company} 20-day return: {ret_20d:+.2%} vs Nifty 50 {rel_20d:+.2%} relative",
+                citation=Citation(
+                    kind="calc",
+                    table=f"prices:{company}",
+                    date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                    date_to=as_of,
+                    formula="ret_20d_vs_nifty",
+                    value=rel_20d
+                )
+            ))
+        
+        if features.get("ret_60d") is not None and features.get("rel_60d") is not None:
+            ret_60d = features["ret_60d"]
+            rel_60d = features["rel_60d"]
+            claims.append(RawClaim(
+                claim_id=f"cl_{company}_calc_ret60",
+                company=company,
+                claim=f"{company} 60-day return: {ret_60d:+.2%} vs Nifty 50 {rel_60d:+.2%} relative",
+                citation=Citation(
+                    kind="calc",
+                    table=f"prices:{company}",
+                    date_from=(date.fromisoformat(as_of) - timedelta(days=60)).isoformat(),
+                    date_to=as_of,
+                    formula="ret_60d_vs_nifty",
+                    value=rel_60d
+                )
+            ))
+        
+        if features.get("vol_20d") is not None:
+            vol = features["vol_20d"]
+            claims.append(RawClaim(
+                claim_id=f"cl_{company}_calc_vol20",
+                company=company,
+                claim=f"{company} 20-day annualized volatility: {vol:.2%}",
+                citation=Citation(
+                    kind="calc",
+                    table=f"prices:{company}",
+                    date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                    date_to=as_of,
+                    formula="vol_20d",
+                    value=vol
+                )
+            ))
+        
+        if features.get("dist_52w_high") is not None:
+            dist = features["dist_52w_high"]
+            claims.append(RawClaim(
+                claim_id=f"cl_{company}_calc_52w",
+                company=company,
+                claim=f"{company} distance from 52-week high: {dist:+.2%}",
+                citation=Citation(
+                    kind="calc",
+                    table=f"prices:{company}",
+                    date_from=(date.fromisoformat(as_of) - timedelta(days=252)).isoformat(),
+                    date_to=as_of,
+                    formula="dist_52w_high",
+                    value=dist
+                )
+            ))
+        
+        if features.get("volume_z_20d") is not None:
+            vz = features["volume_z_20d"]
+            claims.append(RawClaim(
+                claim_id=f"cl_{company}_calc_volz",
+                company=company,
+                claim=f"{company} volume z-score (20d): {vz:+.2f}",
+                citation=Citation(
+                    kind="calc",
+                    table=f"prices:{company}",
+                    date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
+                    date_to=as_of,
+                    formula="volume_z_20d",
+                    value=vz
+                )
+            ))
+        
+        return claims

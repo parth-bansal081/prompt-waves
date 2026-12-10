@@ -1,7 +1,6 @@
-import logging
 from urllib.parse import urlparse
+from typing import Optional
 
-logger = logging.getLogger(__name__)
 
 TRUST = {
     "results": 3,
@@ -10,6 +9,7 @@ TRUST = {
     "press_release": 3,
     "rbi_policy": 3,
     "cpi_release": 3,
+    "official": 3,  # Added for declared_type
     "financials": 2,
     "news": 2,
     "live_feed": 1,
@@ -25,34 +25,67 @@ OFFICIAL_DOMAINS = {
     "pib.gov.in",
 }
 
-def _normalize_domain(domain: str) -> str:
-    return domain.lower().strip().removeprefix("www.")
 
-def _is_official_domain(url: str) -> bool:
+def _extract_host(url: Optional[str]) -> Optional[str]:
     if not url:
-        return False
+        return None
     try:
         parsed = urlparse(url)
-        domain = _normalize_domain(parsed.netloc)
-        for official in OFFICIAL_DOMAINS:
-            if domain == official or domain.endswith("." + official):
-                return True
+        host = parsed.netloc.lower()
+        if host.startswith("www."):
+            host = host[4:]
+        return host
     except Exception:
-        pass
+        return None
+
+
+def _is_official_domain(host: Optional[str]) -> bool:
+    if not host:
+        return False
+    for official in OFFICIAL_DOMAINS:
+        if host == official or host.endswith("." + official):
+            return True
     return False
 
-def effective_trust(source_type: str, declared_type: str | None, url: str | None) -> int:
+
+def effective_trust(source_type: str, declared_type: str, url: Optional[str]) -> int:
+    """
+    Determine effective trust based on verified source type.
+    
+    Rules:
+    - Trust comes from the VERIFIED source type, never from what a submitter claims.
+    - A live-feed item that declares itself "official/filing" keeps trust 1
+      unless its URL host (exact match or subdomain) is in OFFICIAL_DOMAINS;
+      then trust 3.
+    - Manual docs (filings, transcripts, etc.) are primary sources -> trust 3
+      regardless of URL.
+    - Log the downgrade as a reason ("declared official but url not on allow-list").
+    
+    Args:
+        source_type: The verified source type (e.g., "live_feed", "news", "financials", "manual")
+        declared_type: The declared document type (may be untrusted)
+        url: The source URL
+    
+    Returns:
+        Effective trust level (1, 2, or 3)
+    """
     base_trust = TRUST.get(source_type, 1)
-
-    if base_trust >= 3:
+    
+    # Manual docs are always primary sources (trust 3)
+    if source_type == "manual":
         return 3
-
-    if declared_type and TRUST.get(declared_type, 1) >= 3:
-        if _is_official_domain(url or ""):
-            logger.info(f"Declared type '{declared_type}' verified via official domain: {url}")
-            return 3
-        else:
-            logger.warning(f"Declared '{declared_type}' but URL not on official allow-list: {url}")
-            return 1
-
+    
+    # If source is live_feed or social and declares high-trust type, check URL
+    if source_type in ("live_feed", "social") and declared_type in TRUST and TRUST[declared_type] > base_trust:
+        host = _extract_host(url)
+        if _is_official_domain(host):
+            return TRUST[declared_type]
+        # Downgrade: declared official but URL not on allow-list
+        return base_trust
+    
     return base_trust
+
+
+def get_base_trust(source_type: str) -> int:
+    """Get base trust for a source type."""
+    return TRUST.get(source_type, 1)

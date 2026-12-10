@@ -5,8 +5,6 @@ from datetime import date, timedelta
 from typing import Optional
 import yfinance as yf
 
-from app.safety.claims import RawClaim, Citation
-
 logger = logging.getLogger(__name__)
 
 INDEX_TICKER = "^NSEI"
@@ -181,91 +179,3 @@ def build_panel(tickers: list[str], as_of: str, step_days: int = 5) -> pd.DataFr
 def compute_price_features(ticker: str, as_of: str) -> dict:
     """Alias for compute_features for backward compatibility."""
     return compute_features(ticker, as_of)
-
-def compute_calc_claims(company: str, as_of: str) -> list[RawClaim]:
-    features = compute_features(company, as_of)
-    claims = []
-    
-    if features.get("ret_20d") is not None and features.get("rel_20d") is not None:
-        ret_20d = features["ret_20d"]
-        rel_20d = features["rel_20d"]
-        claims.append(RawClaim(
-            claim_id=f"cl_{company}_calc_ret20",
-            company=company,
-            claim=f"{company} 20-day return: {ret_20d:+.2%} vs Nifty 50 {rel_20d:+.2%} relative",
-            citation=Citation(
-                kind="calc",
-                table=f"prices:{company}",
-                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
-                date_to=as_of,
-                formula="ret_20d_vs_nifty",
-                value=rel_20d
-            )
-        ))
-    
-    if features.get("ret_60d") is not None and features.get("rel_60d") is not None:
-        ret_60d = features["ret_60d"]
-        rel_60d = features["rel_60d"]
-        claims.append(RawClaim(
-            claim_id=f"cl_{company}_calc_ret60",
-            company=company,
-            claim=f"{company} 60-day return: {ret_60d:+.2%} vs Nifty 50 {rel_60d:+.2%} relative",
-            citation=Citation(
-                kind="calc",
-                table=f"prices:{company}",
-                date_from=(date.fromisoformat(as_of) - timedelta(days=60)).isoformat(),
-                date_to=as_of,
-                formula="ret_60d_vs_nifty",
-                value=rel_60d
-            )
-        ))
-    
-    if features.get("vol_20d") is not None:
-        vol = features["vol_20d"]
-        claims.append(RawClaim(
-            claim_id=f"cl_{company}_calc_vol20",
-            company=company,
-            claim=f"{company} 20-day annualized volatility: {vol:.2%}",
-            citation=Citation(
-                kind="calc",
-                table=f"prices:{company}",
-                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
-                date_to=as_of,
-                formula="vol_20d",
-                value=vol
-            )
-        ))
-    
-    if features.get("dist_52w_high") is not None:
-        dist = features["dist_52w_high"]
-        claims.append(RawClaim(
-            claim_id=f"cl_{company}_calc_52w",
-            company=company,
-            claim=f"{company} distance from 52-week high: {dist:+.2%}",
-            citation=Citation(
-                kind="calc",
-                table=f"prices:{company}",
-                date_from=(date.fromisoformat(as_of) - timedelta(days=252)).isoformat(),
-                date_to=as_of,
-                formula="dist_52w_high",
-                value=dist
-            )
-        ))
-    
-    if features.get("volume_z_20d") is not None:
-        vz = features["volume_z_20d"]
-        claims.append(RawClaim(
-            claim_id=f"cl_{company}_calc_volz",
-            company=company,
-            claim=f"{company} volume z-score (20d): {vz:+.2f}",
-            citation=Citation(
-                kind="calc",
-                table=f"prices:{company}",
-                date_from=(date.fromisoformat(as_of) - timedelta(days=20)).isoformat(),
-                date_to=as_of,
-                formula="volume_z_20d",
-                value=vz
-            )
-        ))
-    
-    return claims
