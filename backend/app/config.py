@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     GEMINI_RPM: int = 10
 
+    # Phase 4: Portfolio & Risk constants
+    MAX_POSITION: float = 0.10
+    MAX_SECTOR: float = 0.30
+    MIN_CASH: float = 0.10
+    MAX_DRAWDOWN_LIMIT: float = 0.12
+    NOTIONAL_PORTFOLIO_VALUE: float = 1000000.0  # ₹10,00,000
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
@@ -56,3 +63,54 @@ TRAINING_UNIVERSE_TICKERS = [
 INDEX_TICKERS = ["^NSEI", "^NSEBANK", "^INDIAVIX"]
 
 ALL_PRICE_TICKERS = UNIVERSE_TICKERS + TRAINING_UNIVERSE_TICKERS + INDEX_TICKERS
+
+# Phase 4: Sector mapping for shock sensitivity
+SECTOR_MAP = {
+    "RELIANCE.NS": "Energy/Conglomerate",
+    "TCS.NS": "IT Services",
+    "INFY.NS": "IT Services",
+    "HDFCBANK.NS": "Banking",
+    "ICICIBANK.NS": "Banking",
+    "SBIN.NS": "Banking",
+    "BAJFINANCE.NS": "NBFC",
+    "ITC.NS": "FMCG/Conglomerate",
+    "HINDUNILVR.NS": "FMCG",
+    "LT.NS": "Engineering/Construction",
+    "SUNPHARMA.NS": "Pharmaceuticals",
+    "MARUTI.NS": "Automobile",
+    "BHARTIARTL.NS": "Telecom",
+}
+
+# Macro event -> affected sectors with sensitivity
+MACRO_SECTOR_SENSITIVITY = {
+    "rate_hike": {
+        "Banking": "negative",
+        "NBFC": "negative",
+        "Real Estate": "negative",
+        "Automobile": "negative",
+    },
+    "rate_cut": {
+        "Banking": "positive",
+        "NBFC": "positive",
+        "Real Estate": "positive",
+        "Automobile": "positive",
+    },
+    "inflation": {
+        "FMCG": "negative",
+        "Energy/Conglomerate": "positive",
+        "Banking": "negative",
+    },
+    "regulatory": {
+        "Banking": "negative",
+        "NBFC": "negative",
+        "Energy/Conglomerate": "negative",
+    },
+}
+
+# Stress test scenarios
+STRESS_SCENARIOS = {
+    "market_minus_10pct": {"type": "market", "shock": -0.10},
+    "sector_shock_minus_15pct": {"type": "sector", "shock": -0.15},
+    "rate_hike": {"type": "rate_hike", "bank_nbfc_shock": -0.06, "other_shock": -0.02},
+    "volatility_spike": {"type": "volatility", "vix_shock": 0.50, "equity_shock": -0.05},
+}

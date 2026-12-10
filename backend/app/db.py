@@ -361,6 +361,28 @@ def upsert_forecast(company: str, as_of: str, run_id: str, forecast_json: str):
         conn.close()
 
 
+def get_forecast(company: str, as_of: str, run_id: str = "latest") -> Optional[Dict[str, Any]]:
+    """Get forecast for a company. If run_id='latest', get the most recent."""
+    conn = get_db_connection()
+    try:
+        if run_id == "latest":
+            row = conn.execute("""
+                SELECT json FROM forecasts 
+                WHERE company = ? AND as_of = ?
+                ORDER BY run_id DESC LIMIT 1
+            """, (company, as_of)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT json FROM forecasts 
+                WHERE company = ? AND as_of = ? AND run_id = ?
+            """, (company, as_of, run_id)).fetchone()
+        if row:
+            return json.loads(row[0])
+        return None
+    finally:
+        conn.close()
+
+
 def upsert_portfolio_run(run_id: str, portfolio_json: str):
     conn = get_db_connection()
     try:

@@ -1,0 +1,118 @@
+[
+  {
+    "ticker": "RELIANCE.NS",
+    "name": "Reliance Industries",
+    "aliases": [
+      "Reliance",
+      "RIL"
+    ],
+    "sector": "Energy/Conglomerate"
+  },
+  {
+    "ticker": "TCS.NS",
+    "name": "Tata Consultancy Services",
+    "aliases": [
+      "TCS",
+      "Tata Consultancy"
+    ],
+    "sector": "IT Services"
+  },
+  {
+    "ticker": "INFY.NS",
+    "name": "Infosys",
+    "aliases": [
+      "Infosys"
+    ],
+    "sector": "IT Services"
+  },
+  {
+    "ticker": "HDFCBANK.NS",
+    "name": "HDFC Bank",
+    "aliases": [
+      "HDFC Bank",
+      "HDFC"
+    ],
+    "sector": "Banking"
+  },
+  {
+    "ticker": "ICICIBANK.NS",
+    "name": "ICICI Bank",
+    "aliases": [
+      "ICICI Bank",
+      "ICICI"
+    ],
+    "sector": "Banking"
+  },
+  {
+    "ticker": "SBIN.NS",
+    "name": "State Bank of India",
+    "aliases": [
+      "SBI",
+      "State Bank of India"
+    ],
+    "sector": "Banking"
+  },
+  {
+    "ticker": "BAJFINANCE.NS",
+    "name": "Bajaj Finance",
+    "aliases": [
+      "Bajaj Finance",
+      "Bajaj Fin"
+    ],
+    "sector": "NBFC"
+  },
+  {
+    "ticker": "ITC.NS",
+    "name": "ITC Limited",
+    "aliases": [
+      "ITC"
+    ],
+    "sector": "FMCG/Conglomerate"
+  },
+  {
+    "ticker": "HINDUNILVR.NS",
+    "name": "Hindustan Unilever",
+    "aliases": [
+      "HUL",
+      "Hindustan Unilever"
+    ],
+    "sector": "FMCG"
+  },
+  {
+    "ticker": "LT.NS",
+    "name": "Larsen & Toubro",
+    "aliases": [
+      "L&T",
+      "Larsen Toubro",
+      "Larsen and Toubro"
+    ],
+    "sector": "Engineering/Construction"
+  },
+  {
+    "ticker": "SUNPHARMA.NS",
+    "name": "Sun Pharmaceutical",
+    "aliases": [
+      "Sun Pharma",
+      "Sun Pharmaceutical"
+    ],
+    "sector": "Pharmaceuticals"
+  },
+  {
+    "ticker": "MARUTI.NS",
+    "name": "Maruti Suzuki",
+    "aliases": [
+      "Maruti",
+      "Maruti Suzuki"
+    ],
+    "sector": "Automobile"
+  },
+  {
+    "ticker": "BHARTIARTL.NS",
+    "name": "Bharti Airtel",
+    "aliases": [
+      "Airtel",
+      "Bharti Airtel"
+    ],
+    "sector": "Telecom"
+  }
+]
