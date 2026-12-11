@@ -43,7 +43,7 @@ REPLACEMENTS = {
 }
 
 
-def filter_output(text: str) -> Tuple[str, List[str]]:
+def filter_output(text: str, *, add_disclaimer: bool = True) -> Tuple[str, List[str]]:
     """
     Filter output text for banned phrases and add disclaimer.
     
@@ -51,7 +51,7 @@ def filter_output(text: str) -> Tuple[str, List[str]]:
         (clean_text, violations_list)
     """
     if not text:
-        return DISCLAIMER_FOOTER, []
+        return (DISCLAIMER_FOOTER if add_disclaimer else ""), []
     
     clean = text
     violations = []
@@ -63,7 +63,7 @@ def filter_output(text: str) -> Tuple[str, List[str]]:
             replacement = REPLACEMENTS.get(label, "[removed]")
             clean = re.sub(pattern, replacement, clean, flags=re.IGNORECASE)
     
-    if "Educational research on a paper portfolio" not in clean:
+    if add_disclaimer and "Educational research on a paper portfolio" not in clean:
         clean += DISCLAIMER_FOOTER
     
     return clean, violations

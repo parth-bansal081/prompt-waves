@@ -31,9 +31,131 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _filter_output(text: str) -> str:
-    filtered, _ = filter_output(text)
+def _filter_output(text: str, *, add_disclaimer: bool = True) -> str:
+    filtered, _ = filter_output(text, add_disclaimer=add_disclaimer)
     return filtered
+
+
+def _load_company_evidence(
+    conn,
+    company: str,
+    run_id: Optional[str],
+    claim_ids: List[str],
+) -> tuple[List[Dict[str, Any]], bool]:
+    if not claim_ids or not run_id:
+        return [], bool(claim_ids)
+
+    rows = conn.execute(
+        """
+        SELECT claim_id, text, citation_json, status
+        FROM claims
+        WHERE company = ? AND run_id = ? AND status = 'passed'
+        """,
+        (company, run_id),
+    ).fetchall()
+    claims = {row["claim_id"]: row for row in rows}
+    evidence = []
+    missing = False
+
+    for claim_id in claim_ids:
+        claim = claims.get(claim_id)
+        if claim is None:
+            missing = True
+            continue
+
+        try:
+            citation = json.loads(claim["citation_json"])
+        except json.JSONDecodeError:
+            logger.warning("Stored claim %s has invalid citation JSON", claim_id)
+            missing = True
+            continue
+
+        kind = citation.get("kind")
+        if kind == "doc":
+            doc_id = citation.get("doc_id")
+            chunk_id = citation.get("chunk_id")
+            source = conn.execute(
+                """
+                SELECT d.source_name, d.title, d.url, d.published_at, d.status,
+                       c.status AS chunk_status, c.trust AS chunk_trust
+                FROM documents d
+                LEFT JOIN chunks c ON c.chunk_id = ? AND c.doc_id = d.doc_id
+                WHERE d.doc_id = ?
+                """,
+                (chunk_id, doc_id),
+            ).fetchone()
+            if (
+                source is None
+                or source["status"] != "clean"
+                or source["chunk_status"] != "clean"
+            ):
+                missing = True
+                continue
+            trust = int(source["chunk_trust"])
+            source_name = source["source_name"]
+            title = source["title"]
+            url = source["url"]
+            published_at = source["published_at"]
+        elif kind == "calc":
+            trust = 3
+            source_name = "Calculated from historical price data"
+            title = "Reproducible calculation"
+            url = None
+            published_at = citation.get("date_to")
+        else:
+            missing = True
+            continue
+
+        evidence.append({
+            "claim_id": claim_id,
+            "text": _filter_output(claim["text"], add_disclaimer=False),
+            "trust": trust,
+            "citation": citation,
+            "source_name": source_name,
+            "title": title,
+            "url": url,
+            "published_at": published_at,
+        })
+
+    return evidence, missing
+
+
+def _prepare_forecast_evidence(
+    forecast: Dict[str, Any],
+    evidence: List[Dict[str, Any]],
+    missing: bool,
+) -> tuple[Dict[str, Any], bool]:
+    requested_ids = forecast.get("claim_ids") or []
+    available_ids = [item["claim_id"] for item in evidence]
+    missing = missing or len(available_ids) != len(requested_ids)
+    if not requested_ids and abs(float(forecast.get("nudge") or 0)) > 1e-12:
+        missing = True
+
+    forecast["claim_ids"] = available_ids
+    forecast["evidence_status"] = "unavailable" if missing else (
+        "verified" if evidence else "none"
+    )
+    forecast["evidence_warning"] = None
+
+    if missing:
+        baseline = float(forecast.get("p_baseline", forecast.get("p_final", 0.5)))
+        forecast["status"] = "evidence_unavailable"
+        forecast["nudge"] = 0.0
+        forecast["p_final"] = baseline
+        forecast["direction"] = "likely_outperform" if baseline >= 0.55 else (
+            "likely_underperform" if baseline <= 0.45 else "no_edge"
+        )
+        forecast["thesis"] = (
+            "This saved forecast has claim references without retrievable verified "
+            "sources. The displayed probability is the historical baseline only; "
+            "re-analyze to generate traceable evidence."
+        )
+        forecast["evidence_warning"] = (
+            "Some supporting claim records or source documents are unavailable. "
+            "The score is shown as the historical baseline until the company is re-analyzed."
+        )
+
+    return forecast, missing
 
 
 class AnalyzeRequest(BaseModel):
@@ -142,15 +264,20 @@ async def list_companies():
     conn = get_db_connection()
     try:
         as_of = date.today().isoformat()
-        forecasts = conn.execute(
-            "SELECT company, json FROM forecasts WHERE as_of = ? AND run_id = (SELECT MAX(run_id) FROM forecasts WHERE as_of = ? AND company = forecasts.company)",
-            (as_of, as_of)
-        ).fetchall()
+        forecasts = conn.execute("""
+            SELECT f.company, f.run_id, f.json
+            FROM forecasts f
+            LEFT JOIN portfolio_runs p ON p.run_id = f.run_id
+            WHERE f.as_of = ?
+            ORDER BY COALESCE(p.created_at, '') DESC, f.run_id DESC
+        """, (as_of,)).fetchall()
         
         forecast_map = {}
         for row in forecasts:
-            fc = json.loads(row["json"])
-            forecast_map[row["company"]] = fc
+            forecast_map.setdefault(row["company"], {
+                "run_id": row["run_id"],
+                "forecast": json.loads(row["json"]),
+            })
         
         companies = []
         from app.ingest.entities import load_companies
@@ -162,13 +289,18 @@ async def list_companies():
         baseline_available = load_baseline()[0] is not None
         
         for ticker in UNIVERSE_TICKERS:
-            fc = forecast_map.get(ticker, {})
+            saved_forecast = forecast_map.get(ticker)
+            fc = saved_forecast["forecast"] if saved_forecast else {}
+            evidence = []
+            if saved_forecast:
+                evidence, missing = _load_company_evidence(
+                    conn, ticker, saved_forecast["run_id"], fc.get("claim_ids") or []
+                )
+                fc, _ = _prepare_forecast_evidence(fc, evidence, missing)
             ticker_clean = ticker.replace(".NS", "").replace(".BO", "")
             info = company_info.get(ticker_clean, {"name": ticker, "sector": "Unknown"})
-            p_final = fc.get(
-                "p_final",
-                predict_baseline(ticker, as_of) if baseline_available else 0.5,
-            )
+            baseline_probability = predict_baseline(ticker, as_of) if baseline_available else 0.5
+            p_final = fc.get("p_final", baseline_probability)
             direction = fc.get("direction")
             if direction is None:
                 direction = "likely_outperform" if p_final >= 0.55 else (
@@ -182,7 +314,7 @@ async def list_companies():
                 direction=direction,
                 status=fc.get("status", "baseline_only" if baseline_available else "insufficient_evidence"),
                 confidence_label=fc.get("confidence_label", "low"),
-                evidence_count=len(fc.get("claim_ids", [])),
+                evidence_count=len(evidence),
             ))
         return companies
     finally:
@@ -198,10 +330,14 @@ async def get_company(ticker: str):
     conn = get_db_connection()
     try:
         as_of = date.today().isoformat()
-        row = conn.execute(
-            "SELECT json FROM forecasts WHERE company = ? AND as_of = ? ORDER BY run_id DESC LIMIT 1",
-            (ticker, as_of)
-        ).fetchone()
+        row = conn.execute("""
+            SELECT f.run_id, f.json
+            FROM forecasts f
+            LEFT JOIN portfolio_runs p ON p.run_id = f.run_id
+            WHERE f.company = ? AND f.as_of = ?
+            ORDER BY COALESCE(p.created_at, '') DESC, f.run_id DESC
+            LIMIT 1
+        """, (ticker, as_of)).fetchone()
         
         from app.ingest.entities import load_companies
         company_info = {
@@ -235,6 +371,13 @@ async def get_company(ticker: str):
                 "status": "baseline_only" if baseline_model is not None else "insufficient_evidence",
                 "confidence_label": "low",
             }
+        evidence, evidence_missing = _load_company_evidence(
+            conn,
+            ticker,
+            row["run_id"] if row else None,
+            fc.get("claim_ids") or [],
+        )
+        fc, evidence_missing = _prepare_forecast_evidence(fc, evidence, evidence_missing)
         fc.setdefault("sector", info.get("sector", "Unknown"))
         
         # Get price history
@@ -243,13 +386,17 @@ async def get_company(ticker: str):
         nifty_series = _load_price_series("^NSEI", PRICES_DIR / "^NSEI.parquet")
         
         # Get rejected claim count
-        rejected = conn.execute(
-            "SELECT COUNT(*) FROM claims WHERE company = ? AND status = 'rejected' AND run_id = (SELECT MAX(run_id) FROM claims WHERE company = ?)",
-            (ticker, ticker)
-        ).fetchone()[0]
+        rejected = 0
+        if row:
+            rejected = conn.execute(
+                "SELECT COUNT(*) FROM claims WHERE company = ? AND run_id = ? AND status = 'rejected'",
+                (ticker, row["run_id"]),
+            ).fetchone()[0]
         
         return {
             "forecast": fc,
+            "evidence": evidence,
+            "evidence_warning": fc.get("evidence_warning"),
             "price_series": price_series,
             "nifty_series": nifty_series,
             "rejected_claims": rejected,

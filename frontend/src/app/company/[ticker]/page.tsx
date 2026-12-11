@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { TrendingUp, TrendingDown, Minus, ChevronLeft, ChevronRight, ExternalLink, FileText, AlertTriangle, CheckCircle, XCircle, Loader2, Sparkles, Brain, Shield } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, ExternalLink, FileText, AlertTriangle, XCircle, Loader2, Sparkles, Brain, Shield } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatPercent, directionLabel, directionClass, trustLabel, trustClass, getSectorColor } from '@/lib/utils';
+import type { CompanyEvidence } from '@/lib/api';
+import { formatPercent, directionLabel, directionClass, trustLabel, getSectorColor } from '@/lib/utils';
 
 interface ForecastData {
   forecast: any;
+  evidence: CompanyEvidence[];
+  evidence_warning: string | null;
   price_series: Array<{ date: string; close: number }>;
   nifty_series: Array<{ date: string; close: number }>;
   rejected_claims: number;
@@ -18,13 +21,18 @@ interface ForecastData {
 
 export default function CompanyPage() {
   const params = useParams();
-  const router = useRouter();
   const ticker = params.ticker as string;
   
   const [data, setData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [citationDrawer, setCitationDrawer] = useState<{ open: boolean; docId: string; highlightStart?: number; highlightEnd?: number }>({ open: false, docId: '' });
+  const [citationDrawer, setCitationDrawer] = useState<{
+    open: boolean;
+    evidence: CompanyEvidence | null;
+    document: Awaited<ReturnType<typeof api.document>> | null;
+    loading: boolean;
+    error: string | null;
+  }>({ open: false, evidence: null, document: null, loading: false, error: null });
   const [reanalyzing, setReanalyzing] = useState(false);
 
   useEffect(() => {
@@ -45,7 +53,7 @@ export default function CompanyPage() {
     setReanalyzing(true);
     try {
       await api.analyze(ticker);
-      router.refresh();
+      setData(await api.company(ticker));
     } catch (err) {
       alert('Re-analysis failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
@@ -53,9 +61,44 @@ export default function CompanyPage() {
     }
   };
 
-  const openCitation = (docId: string, highlightStart?: number, highlightEnd?: number) => {
-    setCitationDrawer({ open: true, docId, highlightStart, highlightEnd });
+  const openCitation = async (evidence: CompanyEvidence) => {
+    setCitationDrawer({
+      open: true,
+      evidence,
+      document: null,
+      loading: evidence.citation.kind === 'doc',
+      error: null,
+    });
+
+    if (evidence.citation.kind !== 'doc' || !evidence.citation.doc_id) return;
+
+    try {
+      const document = await api.document(
+        evidence.citation.doc_id,
+        evidence.citation.match_start ?? evidence.citation.start,
+        evidence.citation.match_end ?? evidence.citation.end,
+      );
+      setCitationDrawer((current) => current.evidence?.claim_id === evidence.claim_id
+        ? { ...current, document, loading: false }
+        : current);
+    } catch (err) {
+      setCitationDrawer((current) => current.evidence?.claim_id === evidence.claim_id
+        ? {
+            ...current,
+            loading: false,
+            error: err instanceof Error ? err.message : 'Failed to load source document',
+          }
+        : current);
+    }
   };
+
+  const closeCitation = () => setCitationDrawer({
+    open: false,
+    evidence: null,
+    document: null,
+    loading: false,
+    error: null,
+  });
 
   if (loading) {
     return (
@@ -78,9 +121,12 @@ export default function CompanyPage() {
 
   if (!data) return null;
 
-  const { forecast, price_series, nifty_series, rejected_claims, disclaimer } = data;
+  const { forecast, evidence, evidence_warning, price_series, nifty_series, rejected_claims, disclaimer } = data;
   const pFinal = forecast.p_final || 0.5;
   const direction = forecast.direction || 'no_edge';
+  const evidenceById = new Map<string, CompanyEvidence>(
+    evidence.map((item) => [item.claim_id, item]),
+  );
 
   const DirectionIcon = direction === 'likely_outperform' ? TrendingUp : direction === 'likely_underperform' ? TrendingDown : Minus;
 
@@ -114,6 +160,15 @@ export default function CompanyPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          {evidence_warning && (
+            <div role="alert" className="card border-warning-300 bg-warning-50 text-warning-800">
+              <p className="flex items-start gap-2 text-sm">
+                <AlertTriangle className="h-5 w-5 shrink-0" />
+                <span>{evidence_warning}</span>
+              </p>
+            </div>
+          )}
+
           <div className="card">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-900">Probability Gauge</h2>
@@ -178,15 +233,19 @@ export default function CompanyPage() {
               {forecast.thesis ? forecast.thesis.split(' ').map((word: string, i: number) => {
                 const match = word.match(/\[(cl_[^\]]+)\]/);
                 if (match) {
+                  const sourceEvidence = evidenceById.get(match[1]);
                   return (
                     <span key={i} className="inline-flex items-center gap-1">
                       {word.replace(match[0], '')} 
-                      <span 
-                        className="citation-chip cursor-pointer"
-                        onClick={() => openCitation(match[1])}
-                      >
-                        {match[0].replace('[', '').replace(']', '')}
-                      </span>
+                      {sourceEvidence ? (
+                        <button
+                          type="button"
+                          className="citation-chip cursor-pointer"
+                          onClick={() => openCitation(sourceEvidence)}
+                        >
+                          {match[0].replace('[', '').replace(']', '')}
+                        </button>
+                      ) : null}
                     </span>
                   );
                 }
@@ -201,15 +260,19 @@ export default function CompanyPage() {
               {forecast.thesis ? forecast.thesis.split(' ').map((word: string, i: number) => {
                 const match = word.match(/\[(cl_[^\]]+)\]/);
                 if (match) {
+                  const sourceEvidence = evidenceById.get(match[1]);
                   return (
                     <span key={i} className="inline-flex items-center gap-1">
                       {word.replace(match[0], '')} 
-                      <span 
-                        className="citation-chip cursor-pointer"
-                        onClick={() => openCitation(match[1])}
-                      >
-                        {match[0].replace('[', '').replace(']', '')}
-                      </span>
+                      {sourceEvidence ? (
+                        <button
+                          type="button"
+                          className="citation-chip cursor-pointer"
+                          onClick={() => openCitation(sourceEvidence)}
+                        >
+                          {match[0].replace('[', '').replace(']', '')}
+                        </button>
+                      ) : null}
                     </span>
                   );
                 }
@@ -217,12 +280,19 @@ export default function CompanyPage() {
               }) : <p className="text-gray-500">No thesis available.</p>}
             </div>
             
-            {(forecast.claim_ids || []).length > 0 && (
+            {evidence.length > 0 && (
               <div className="mt-4 pt-4 border-t border-gray-200">
-                <h4 className="font-medium text-gray-900 mb-2">Supporting Claims ({forecast.claim_ids.length})</h4>
+                <h4 className="font-medium text-gray-900 mb-2">Supporting Claims ({evidence.length})</h4>
                 <div className="flex flex-wrap gap-2">
-                  {forecast.claim_ids.map((claimId: string) => (
-                    <span key={claimId} className="citation-chip bg-primary-50 text-primary-700">{claimId}</span>
+                  {evidence.map((item) => (
+                    <button
+                      type="button"
+                      key={item.claim_id}
+                      className="citation-chip bg-primary-50 text-primary-700"
+                      onClick={() => openCitation(item)}
+                    >
+                      {item.claim_id}
+                    </button>
                   ))}
                 </div>
               </div>
@@ -280,28 +350,46 @@ export default function CompanyPage() {
               <FileText className="h-5 w-5" /> Evidence List
             </h3>
             <div className="space-y-3">
-              {(forecast.claim_ids || []).length > 0 ? (
-                <div className="space-y-3">
-                  {forecast.claim_ids.map((claimId: string, i: number) => (
-                    <div key={claimId} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div className="flex items-start gap-3">
-                        <span className="font-mono text-sm text-gray-500 w-24">{claimId}</span>
-                        <div className="flex-1">
-                          <p className="text-sm text-gray-700">Claim #{i + 1} - Click to view source document</p>
-                          <p className="text-xs text-gray-500 mt-1">Trust: <span className={`trust-badge ${trustClass(2)}`}>{trustLabel(2)}</span></p>
-                        </div>
-                        <button 
-                          onClick={() => openCitation(claimId)}
-                          className="text-primary-600 hover:underline text-sm"
-                        >
-                          View Source
-                        </button>
-                      </div>
+              {evidence.length > 0 ? (
+                evidence.map((item) => (
+                  <div key={item.claim_id} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-medium text-sm text-gray-900">{item.text}</p>
+                      <button
+                        type="button"
+                        onClick={() => openCitation(item)}
+                        className="shrink-0 text-primary-600 hover:underline text-sm"
+                      >
+                        {item.citation.kind === 'calc' ? 'View calculation' : 'View source'}
+                      </button>
                     </div>
-                  ))}
-                </div>
+                    <blockquote className="mt-2 border-l-2 border-gray-300 pl-3 text-sm text-gray-600">
+                      “{item.citation.quote || item.text}”
+                    </blockquote>
+                    <p className="text-xs text-gray-500 mt-2">
+                      {item.source_name || item.title || 'Source unavailable'}
+                      {item.published_at ? ` · ${item.published_at}` : ''}
+                      {' · '}
+                      {item.citation.kind === 'calc'
+                        ? 'Calculated from price history'
+                        : `Trust: ${trustLabel(item.trust)}`}
+                    </p>
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-xs text-primary-600 hover:underline"
+                      >
+                        Open original source <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                ))
               ) : (
-                <p className="text-gray-500 text-center py-8">No verified claims available for this company.</p>
+                <p className="text-gray-500 text-center py-8">
+                  No verified company evidence is attached to this result. The displayed probability is a historical price-only baseline, not a document-supported forecast.
+                </p>
               )}
             </div>
           </div>
@@ -335,7 +423,7 @@ export default function CompanyPage() {
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Evidence Count</dt>
-                <dd className="font-medium text-gray-900">{forecast.claim_ids?.length || 0}</dd>
+                <dd className="font-medium text-gray-900">{evidence.length}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Rejected Claims</dt>
@@ -361,6 +449,68 @@ export default function CompanyPage() {
           </div>
         </div>
       </div>
+
+      {citationDrawer.open && citationDrawer.evidence && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={closeCitation}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="evidence-dialog-title"
+            className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={closeCitation}
+              aria-label="Close evidence details"
+              className="absolute right-4 top-4 text-gray-500 hover:text-gray-800"
+            >
+              <XCircle className="h-5 w-5" />
+            </button>
+            <h2 id="evidence-dialog-title" className="mb-1 pr-8 text-lg font-semibold text-gray-900">
+              Evidence source
+            </h2>
+            <p className="text-sm text-gray-500">
+              {citationDrawer.evidence.source_name || citationDrawer.evidence.title}
+              {citationDrawer.evidence.published_at ? ` · ${citationDrawer.evidence.published_at}` : ''}
+            </p>
+            <p className="mt-4 font-medium text-gray-900">{citationDrawer.evidence.text}</p>
+
+            {citationDrawer.evidence.citation.kind === 'calc' ? (
+              <div className="mt-4 rounded-lg bg-gray-50 p-4 text-sm text-gray-700">
+                <p><strong>Formula:</strong> {citationDrawer.evidence.citation.formula || 'Not recorded'}</p>
+                <p><strong>Value:</strong> {citationDrawer.evidence.citation.value ?? 'Not recorded'}</p>
+                <p><strong>Data:</strong> {citationDrawer.evidence.citation.table || 'Historical price data'}</p>
+                <p>
+                  <strong>Period:</strong>{' '}
+                  {citationDrawer.evidence.citation.date_from || '—'} to {citationDrawer.evidence.citation.date_to || '—'}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4">
+                {citationDrawer.loading && <p className="text-sm text-gray-500">Loading source document…</p>}
+                {citationDrawer.error && <p role="alert" className="text-sm text-danger-700">{citationDrawer.error}</p>}
+                <blockquote className="rounded-lg border-l-4 border-primary-500 bg-primary-50 p-4 text-sm text-gray-800">
+                  {citationDrawer.evidence.citation.quote || citationDrawer.document?.highlighted || 'No source quote is available.'}
+                </blockquote>
+                {(citationDrawer.document?.url || citationDrawer.evidence.url) && (
+                  <a
+                    href={citationDrawer.document?.url || citationDrawer.evidence.url || undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-sm text-primary-600 hover:underline"
+                  >
+                    Open original document <ExternalLink className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -289,7 +289,8 @@ class TestEndToEnd:
              patch("app.agents.debate.run_risk") as mock_risk, \
              patch("app.agents.judge.run_judge") as mock_judge, \
              patch("app.agents.extract.extract_and_verify") as mock_extract, \
-             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+             patch("app.forecast.baseline.predict_baseline") as mock_predict, \
+             patch("app.pipeline._persist_claims"):
             
             from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
             from app.agents.judge import JudgeOutput
@@ -371,7 +372,8 @@ class TestAcceptanceCriteria:
              patch("app.agents.debate.run_risk") as mock_risk, \
              patch("app.agents.judge.run_judge") as mock_judge, \
              patch("app.agents.extract.extract_and_verify") as mock_extract, \
-             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+             patch("app.forecast.baseline.predict_baseline") as mock_predict, \
+             patch("app.pipeline._persist_claims"):
             
             from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
             from app.agents.judge import JudgeOutput
@@ -470,7 +472,8 @@ class TestAcceptanceCriteria:
              patch("app.agents.debate.run_risk") as mock_risk, \
              patch("app.agents.judge.run_judge") as mock_judge, \
              patch("app.agents.extract.extract_and_verify") as mock_extract, \
-             patch("app.forecast.baseline.predict_baseline") as mock_predict:
+             patch("app.forecast.baseline.predict_baseline") as mock_predict, \
+             patch("app.pipeline._persist_claims"):
             
             from app.agents.debate import DebateOutput, DebatePoint, RiskOutput
             from app.agents.judge import JudgeOutput

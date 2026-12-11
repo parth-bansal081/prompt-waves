@@ -8,7 +8,7 @@ from typing import Optional, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.schemas import Forecast
-from app.db import upsert_forecast, upsert_portfolio_run
+from app.db import insert_claim, upsert_forecast, upsert_portfolio_run
 from app.forecast.features import compute_features
 from app.forecast.baseline import predict_baseline, load_baseline
 from app.forecast.combine import combine_forecast
@@ -25,6 +25,24 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 _extraction_cache = {}
+
+
+def _persist_claims(run_id: str, claims: list[Claim]) -> None:
+    for claim in claims:
+        citation = claim.citation
+        if not isinstance(citation, dict):
+            citation = citation.model_dump(exclude_none=True)
+        insert_claim({
+            "claim_id": claim.claim_id,
+            "run_id": run_id,
+            "company": claim.company,
+            "text": claim.text,
+            "citation": citation,
+            "trust": claim.trust,
+            "status": claim.status,
+            "reject_reason": claim.reject_reason,
+        })
+
 
 def _chunk_set_hash(company: str, as_of: str) -> str:
     from app.db import search_chunks_fts
@@ -158,6 +176,8 @@ def analyze(company: str, as_of: Optional[str] = None, *, force: bool = False) -
         n_passed_claims=len(passed_claims),
     )
     trace["timings"]["combine"] = time.time() - t0
+
+    _persist_claims(run_id, raw_claims)
     
     trace["timings"]["total"] = time.time() - start_time
     trace["llm_cache_hits"] = trace.get("llm_calls", 0)

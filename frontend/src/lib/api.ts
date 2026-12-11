@@ -1,6 +1,31 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL
   || (process.env.NODE_ENV === 'production' ? 'https://prompt-waves.onrender.com' : 'http://localhost:8000');
 
+export interface CompanyEvidence {
+  claim_id: string;
+  text: string;
+  trust: number;
+  citation: {
+    kind: string;
+    doc_id?: string;
+    chunk_id?: string;
+    start?: number;
+    end?: number;
+    match_start?: number;
+    match_end?: number;
+    quote?: string;
+    table?: string;
+    date_from?: string;
+    date_to?: string;
+    formula?: string;
+    value?: number;
+  };
+  source_name: string | null;
+  title: string | null;
+  url: string | null;
+  published_at: string | null;
+}
+
 async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -34,6 +59,8 @@ export const api = {
   
   company: (ticker: string) => fetchJson<{
     forecast: any;
+    evidence: CompanyEvidence[];
+    evidence_warning: string | null;
     price_series: Array<{ date: string; close: number }>;
     nifty_series: Array<{ date: string; close: number }>;
     rejected_claims: number;

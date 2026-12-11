@@ -208,6 +208,13 @@ def test_guardrails_adds_footer():
     assert "Not investment advice" in clean
 
 
+def test_guardrails_can_filter_evidence_snippets_without_footer():
+    clean, _ = filter_output("Guaranteed 20% returns.", add_disclaimer=False)
+
+    assert "guaranteed" not in clean.lower()
+    assert "Educational research on a paper portfolio" not in clean
+
+
 def test_explain_probability_words():
     """Probability converts to plain words correctly."""
     assert "6 in 10" in probability_to_words(0.62, "likely_outperform")
